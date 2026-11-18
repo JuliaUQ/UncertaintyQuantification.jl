@@ -62,7 +62,7 @@ function probability_of_failure(
 
         H = gradient_in_standard_normal_space(G, inputs, sns, :performance; backend = sim.backend)
 
-        H = collect(H[1, random_names])
+        H = collect(H[random_names])
 
         to_physical_space!(inputs, sns)
         evaluate!(G, sns)

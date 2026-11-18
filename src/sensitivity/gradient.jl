@@ -27,6 +27,10 @@ function gradient(
         out[i, inputs] .= g
     end
 
+    # Return a NamedTuple if only one gradient was computed
+    if size(out, 1) == 1
+        return copy(out[1, :])
+    end
     return out
 end
 
@@ -61,5 +65,10 @@ function gradient_in_standard_normal_space(
         out[i, input_names] .= g
     end
 
+    # Return a NamedTuple if only one gradient was computed
+    if size(out, 1) == 1
+        return copy(out[1, :])
+    end
     return out
+
 end
