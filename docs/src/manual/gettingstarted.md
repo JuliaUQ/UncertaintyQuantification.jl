@@ -142,6 +142,8 @@ inputs = [ # hide
 plot(inputs; xlims = (-1, 6), size = (900, 500)) # hide
 ```
 
+Note that: distribution-free p-boxes are only supported by the `RandomSlicing` method when performing an imprecise reliability analysis.
+
 ## Dependencies
 
 Modelling of dependent variables is exposed through the [`JointDistribution`](@ref). In its simplest form, this is a wrapper around any implementation of the `MultivariateDistribution` interface defined by _Distributions.jl_. To construct a [`JointDistribution`](@ref) pass the `MultivariateDistribution` and a `vector{`Symbol`}` of matching dimension.
