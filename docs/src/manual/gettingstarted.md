@@ -111,17 +111,17 @@ plot(inputs)#hide
 When no distribution family is known, construct a p-box from moments and support
 bounds using [`MomentProbabilityBox`](@ref), or the keyword-only `ProbabilityBox`
 constructor. The mean and variance may be numbers or [`Interval`](@ref)s; `var`
-is the population variance. Specify support using `range=Interval(a, b)` or
+is the population variance. Specify support using `support=Interval(a, b)` or
 `lb` and `ub`.
 
 ```@example moment_pbox
 using UncertaintyQuantification # hide
-pbox = ProbabilityBox(; mean = Interval(1, 2), var = Interval(0.2, 1), range = Interval(0, 5))
+pbox = ProbabilityBox(; mean = Interval(1, 2), var = Interval(0.2, 1), support = Interval(0, 5))
 x = RandomVariable(pbox, :x)
 ```
 
 The constructor checks consistency and tightens the supplied constraints where
-possible. With a finite range, the mean or variance may be omitted. The functions
+possible. With finite support, the mean or variance may be omitted. The functions
 `cdf(pbox, x)` and `quantile(pbox, p)` return interval bounds, and `plot(pbox)`
 draws the CDF envelopes.
 
@@ -133,11 +133,11 @@ Examples of six moment-based p-boxes are shown below.
 using Plots # hide
 inputs = [ # hide
     RandomVariable(ProbabilityBox(; mean = 2, var = 1), Symbol("mean + variance")), # hide
-    RandomVariable(ProbabilityBox(; mean = 2, range = Interval(0, 5)), Symbol("mean + range")), # hide
+    RandomVariable(ProbabilityBox(; mean = 2, support = Interval(0, 5)), Symbol("mean + support")), # hide
     RandomVariable(ProbabilityBox(; mean = 2, var = 1, lb = 0), Symbol("mean + variance + lb")), # hide
-    RandomVariable(ProbabilityBox(; var = 6, range = Interval(0, 5)), Symbol("variance + range")), # hide
-    RandomVariable(ProbabilityBox(; mean = 2, var = 1, range = Interval(0, 5)), Symbol("mean + variance + range")), # hide
-    RandomVariable(ProbabilityBox(; mean = Interval(1, 2), var = Interval(0.2, 1), range = Interval(0, 5)), Symbol("interval moments + range")), # hide
+    RandomVariable(ProbabilityBox(; var = 6, support = Interval(0, 5)), Symbol("variance + support")), # hide
+    RandomVariable(ProbabilityBox(; mean = 2, var = 1, support = Interval(0, 5)), Symbol("mean + variance + support")), # hide
+    RandomVariable(ProbabilityBox(; mean = Interval(1, 2), var = Interval(0.2, 1), support = Interval(0, 5)), Symbol("interval moments + support")), # hide
 ] # hide
 plot(inputs; xlims = (-1, 6), size = (900, 500)) # hide
 ```

@@ -95,7 +95,7 @@ abstract type AbstractTransportMap <: ContinuousMultivariateDistribution end
 Abstract marker type identifying distribution-free p-boxes specified by moment
 and support constraints. Used as the type parameter in
 `AbstractProbabilityBox{MomentConstraints}`. Construct a [`MomentProbabilityBox`](@ref)
-to store the checked moments and range.
+to store the checked moments and support.
 """
 abstract type MomentConstraints end
 

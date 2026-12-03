@@ -31,7 +31,7 @@
         pboxes = [
             ProbabilityBox(; mean = 0, var = 1),
             ProbabilityBox(; mean = 2, lb = 0),
-            ProbabilityBox(; mean = Interval(1, 2), var = Interval(0.2, 1), range = Interval(0, 5)),
+            ProbabilityBox(; mean = Interval(1, 2), var = Interval(0.2, 1), support = Interval(0, 5)),
             ProbabilityBox{Normal}(Dict(:μ => Interval(0, 1), :σ => 1)),
         ]
         for pbox in pboxes

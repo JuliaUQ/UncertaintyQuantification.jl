@@ -4,7 +4,7 @@
 Concrete p-box for a univariate distribution family `T`, with precise (`Real`)
 or interval ([`Interval`](@ref)) distribution parameters and optional truncation.
 Subtype of `AbstractProbabilityBox{T}`. For a distribution-free p-box with
-explicit moment and range fields, use [`MomentProbabilityBox`](@ref).
+explicit moment and support fields, use [`MomentProbabilityBox`](@ref).
 
 To use the `ProbabilityBox` in an analysis it has to be wrapped in a [`RandomVariable`](@ref).
 
@@ -21,7 +21,7 @@ To use the `ProbabilityBox` in an analysis it has to be wrapped in a [`RandomVar
 For convenience the first two constructors can also be called with a `Vector{Pair{Symbol,Union{Real,Interval}}}` to automatically create the `Dict`.
 
 The keyword constructor `ProbabilityBox(; mean=nothing, var=nothing, lb=-Inf, ub=Inf,
-range=nothing)` is a convenience constructor for [`MomentProbabilityBox`](@ref).
+support=nothing)` is a convenience constructor for [`MomentProbabilityBox`](@ref).
 
 # Examples
 

@@ -13,7 +13,7 @@
     @test p.var === var(p)
     @test p.mean isa Interval
     @test p.var isa Interval
-    @test p.range isa Interval
+    @test p.support isa Interval
     @test !hasproperty(p, :parameters)
     @test MomentProbabilityBox(; mean = 0, var = 1) isa AbstractProbabilityBox{MomentConstraints}
     normal = ProbabilityBox{Normal}(Dict(:μ => Interval(0, 1), :σ => 1))
@@ -32,9 +32,9 @@
     for p in (ProbabilityBox(; mean = 2, lb = 0), ProbabilityBox(; mean = 2, ub = 5))
         @test UncertaintyQuantification.bounds(var(p)) == (0, Inf)
     end
-    p = ProbabilityBox(; mean = 2, range = Interval(0, 5))
+    p = ProbabilityBox(; mean = 2, support = Interval(0, 5))
     @test UncertaintyQuantification.bounds(var(p)) == (0, 6)
-    @test UncertaintyQuantification.bounds(p.range) == (0, 5)
+    @test UncertaintyQuantification.bounds(p.support) == (0, 5)
     p = ProbabilityBox(; mean = Interval(-1, 3), var = Interval(0, 10), lb = 0, ub = 2)
     @test UncertaintyQuantification.bounds(mean(p)) == (0, 2)
     @test UncertaintyQuantification.bounds(var(p)) == (0, 1)
@@ -57,7 +57,7 @@
     @test_throws ArgumentError ProbabilityBox(; mean = 0, var = 1, ub = 0)
     @test_throws ArgumentError ProbabilityBox(; mean = 0.1, var = 0.2, lb = 0, ub = 1)
     @test_throws ArgumentError ProbabilityBox(; mean = 0.5, var = 0.3, lb = 0, ub = 1)
-    @test_throws ArgumentError ProbabilityBox(; mean = 0.5, range = Interval(0, 1), lb = 0)
+    @test_throws ArgumentError ProbabilityBox(; mean = 0.5, support = Interval(0, 1), lb = 0)
     @test_throws ArgumentError quantile(p, -0.1)
     @test_throws ArgumentError quantile(p, 1.1)
     @test_throws ArgumentError quantile(p, NaN)
@@ -70,7 +70,7 @@ end
         cantelli_cdf, cantelli_quantile, meanvarminmax_cdf, meanvarminmax_quantile
 
     # Products of valid Int64 moment/support values can exceed typemax(Int64).
-    p = ProbabilityBox(; mean = 1_000_000_000, range = Interval(0, 11_000_000_000))
+    p = ProbabilityBox(; mean = 1_000_000_000, support = Interval(0, 11_000_000_000))
     @test var(p).lb == 0
     @test var(p).ub == 1.0e19
     @test cdf(p, 1_000_000_000).lb == 0
@@ -78,10 +78,10 @@ end
 
     # Conversion must retain narrow intervals beyond Float64's exact Int range.
     n = 2^60
-    p = ProbabilityBox(; mean = n + 1, range = Interval(n, n + 2))
+    p = ProbabilityBox(; mean = n + 1, support = Interval(n, n + 2))
     @test mean(p).lb == n + 1
-    @test p.range.lb == n
-    @test p.range.ub == n + 2
+    @test p.support.lb == n
+    @test p.support.ub == n + 2
     @test var(p).ub == 1
     q = chebyshev_quantile(0.5, n + 1, 1)
     @test q.lb == n
@@ -119,21 +119,21 @@ end
     q = meanvarminmax_quantile(0.5, m, v, a, b)
     @test q.lb == 0
     @test q.ub == 2.0e9
-    @test_throws ArgumentError ProbabilityBox(; mean = Interval(), range = Interval(0, 1))
+    @test_throws ArgumentError ProbabilityBox(; mean = Interval(), support = Interval(0, 1))
 
     # BigInt conversion must reject insufficient precision rather than erase
     # differences between endpoints. Higher precision supports the same inputs.
     n = big(2)^300
     setprecision(BigFloat, 256) do
         @test_throws ["cannot be represented exactly", "setprecision"] ProbabilityBox(;
-            mean = n + 1, range = Interval(n, n + 2),
+            mean = n + 1, support = Interval(n, n + 2),
         )
         @test_throws ["cannot be represented exactly", "setprecision"] chebyshev_quantile(0.5, n + 1, 1)
     end
     setprecision(BigFloat, 512) do
-        p = ProbabilityBox(; mean = n + 1, range = Interval(n, n + 2))
+        p = ProbabilityBox(; mean = n + 1, support = Interval(n, n + 2))
         @test mean(p).lb == n + 1
-        @test p.range.ub - p.range.lb == 2
+        @test p.support.ub - p.support.lb == 2
         @test var(p).ub == 1
         q = chebyshev_quantile(0.5, n + 1, 1)
         @test q.lb == n
@@ -159,30 +159,30 @@ end
     @test cdf(p, -1.0e308).ub ≈ 2.5e-309
 end
 
-@testitem "Moment p-box: extreme finite range inference" begin
+@testitem "Moment p-box: extreme finite support inference" begin
     for (a, b) in ((-1.0e308, 1.0e308), (1.0e308, 1.7e308))
-        p = ProbabilityBox(; range = Interval(a, b))
+        p = ProbabilityBox(; support = Interval(a, b))
         @test mean(p).lb == a
         @test mean(p).ub == b
         @test var(p).lb == 0
         @test isfinite(var(p).ub)
         @test var(p).ub ≈ ((big(b) - big(a)) / 2)^2
         for m in (a, b)
-            endpoint = ProbabilityBox(; mean = m, range = Interval(a, b))
+            endpoint = ProbabilityBox(; mean = m, support = Interval(a, b))
             @test var(endpoint).lb == var(endpoint).ub == 0
         end
     end
 
-    p = ProbabilityBox(; var = 1.0e308, range = Interval(-1.0e155, 1.0e155))
+    p = ProbabilityBox(; var = 1.0e308, support = Interval(-1.0e155, 1.0e155))
     radius = sqrt(big(1.0e155)^2 - big(1.0e308))
     @test mean(p).lb ≈ -radius
     @test mean(p).ub ≈ radius
     @test isfinite(mean(p).lb) && isfinite(mean(p).ub)
-    @test_throws ArgumentError ProbabilityBox(; var = big"1e620", range = Interval(-1.0e308, 1.0e308))
+    @test_throws ArgumentError ProbabilityBox(; var = big"1e620", support = Interval(-1.0e308, 1.0e308))
 end
 
 @testitem "Moment p-box: extreme Markov distances" begin
-    p = ProbabilityBox(; mean = 0, range = Interval(-1.0e308, 1.0e308))
+    p = ProbabilityBox(; mean = 0, support = Interval(-1.0e308, 1.0e308))
     @test cdf(p, -1.0e308).lb == 0
     @test cdf(p, -1.0e308).ub ≈ 0.5
     @test cdf(p, 9.0e307).lb ≈ 9 / 19
@@ -192,14 +192,14 @@ end
     for x in (-1.0e308, -9.0e307, 0.0, 9.0e307)
         @test cdf(p, x).lb <= 0.5 <= cdf(p, x).ub
     end
-    p = ProbabilityBox(; mean = Interval(-1.0e307, 1.0e307), range = Interval(-1.0e308, 1.0e308))
+    p = ProbabilityBox(; mean = Interval(-1.0e307, 1.0e307), support = Interval(-1.0e308, 1.0e308))
     @test cdf(p, -1.0e308).ub ≈ 0.55
     c = UncertaintyQuantification.markov_cdf(-1.0e308, 0, -1.0e308, 1.0e308)
     @test c.ub ≈ 0.5
 end
 
 @testitem "Moment p-box: extreme bounded CDF products" begin
-    p = ProbabilityBox(; mean = 0, var = 5.0e307, range = Interval(-1.0e154, 1.0e154))
+    p = ProbabilityBox(; mean = 0, var = 5.0e307, support = Interval(-1.0e154, 1.0e154))
     @test cdf(p, 0).lb ≈ 0.25
     @test cdf(p, 0).ub ≈ 0.75
 
@@ -209,8 +209,8 @@ end
             (0, 0.5, 0, 5.0e307),
             (Interval(-0.1, 0.1), Interval(0.25, 0.5), Interval(-1.0e153, 1.0e153), Interval(2.5e307, 5.0e307)),
         )
-        small = ProbabilityBox(; mean = m, var = v, range = Interval(-1, 1))
-        large = ProbabilityBox(; mean = scaled_m, var = scaled_v, range = Interval(-scale, scale))
+        small = ProbabilityBox(; mean = m, var = v, support = Interval(-1, 1))
+        large = ProbabilityBox(; mean = scaled_m, var = scaled_v, support = Interval(-scale, scale))
         for x in (-1, -0.75, -0.1, 0, 0.1, 0.75, 1)
             expected, actual = cdf(small, x), cdf(large, scale * x)
             @test actual.lb ≈ expected.lb atol = 1.0e-14
@@ -218,14 +218,14 @@ end
         end
     end
 
-    p = ProbabilityBox(; mean = 0, var = 1, range = Interval(-1.0e308, 1.0e308))
+    p = ProbabilityBox(; mean = 0, var = 1, support = Interval(-1.0e308, 1.0e308))
     @test cdf(p, -1).ub ≈ 0.5
     @test cdf(p, 1).lb ≈ 0.5
     @test cdf(p, -1.0e160).ub ≈ 1.0e-320 rtol = 1.0e-3
 end
 
 @testitem "Moment p-box: extreme bounded quantile widths" begin
-    p = ProbabilityBox(; mean = 0, var = 1, range = Interval(-1.0e308, 1.0e308))
+    p = ProbabilityBox(; mean = 0, var = 1, support = Interval(-1.0e308, 1.0e308))
     @test quantile(p, 0.5).lb ≈ -1
     @test quantile(p, 0.5).ub ≈ 1
     @test quantile(p, 0.1).lb ≈ -3.0
@@ -240,15 +240,15 @@ end
         @test -1.0e308 <= q.lb <= q.ub <= 1.0e308
     end
 
-    small = ProbabilityBox(; mean = 0, var = 0.5, range = Interval(-1, 1))
-    large = ProbabilityBox(; mean = 0, var = 5.0e307, range = Interval(-1.0e154, 1.0e154))
+    small = ProbabilityBox(; mean = 0, var = 0.5, support = Interval(-1, 1))
+    large = ProbabilityBox(; mean = 0, var = 5.0e307, support = Interval(-1.0e154, 1.0e154))
     for u in (0.01, 0.25, 0.5, 0.75, 0.99)
         expected, actual = quantile(small, u), quantile(large, u)
         @test actual.lb / 1.0e154 ≈ expected.lb atol = 1.0e-14
         @test actual.ub / 1.0e154 ≈ expected.ub atol = 1.0e-14
     end
 
-    p = ProbabilityBox(; mean = 0, var = 1.0e-320, range = Interval(-1.0e308, 1.0e308))
+    p = ProbabilityBox(; mean = 0, var = 1.0e-320, support = Interval(-1.0e308, 1.0e308))
     @test quantile(p, 1.0e-320).lb ≈ -1
     @test quantile(p, 1.0e-320).ub ≈ 1.0e-320 rtol = 1.0e-3
 end
@@ -283,24 +283,24 @@ end
 end
 
 @testitem "Moment p-box: inconsistency diagnostics" begin
-    using UncertaintyQuantification: check_moments_and_range
+    using UncertaintyQuantification: check_moments_and_support
 
     @test_throws [
-        "Mean ∩ range = ∅.", "Provided mean: [3.0, 4.0]", "Theoretical mean bounds: [0.0, 2.0]",
-    ] check_moments_and_range(; mean = Interval(3, 4), lb = 0, ub = 2)
+        "Mean ∩ support = ∅.", "Provided mean: [3.0, 4.0]", "Theoretical mean bounds: [0.0, 2.0]",
+    ] check_moments_and_support(; mean = Interval(3, 4), lb = 0, ub = 2)
     @test_throws [
         "Provided variance: [10.0, 12.0]", "Theoretical variance bounds: [0, 9.0]",
-        "Mean used for variance bounds: [11.0, 11.0]", "range: [10.0, 20.0]",
-    ] check_moments_and_range(; mean = 11, var = Interval(10, 12), lb = 10, ub = 20)
+        "Mean used for variance bounds: [11.0, 11.0]", "support: [10.0, 20.0]",
+    ] check_moments_and_support(; mean = 11, var = Interval(10, 12), lb = 10, ub = 20)
     @test_throws [
         "Provided variance: 10.0", "Theoretical variance bounds: [0, 9.0]",
-    ] check_moments_and_range(; mean = 11, var = 10, lb = 10, ub = 20)
+    ] check_moments_and_support(; mean = 11, var = 10, lb = 10, ub = 20)
     @test_throws [
         "Provided variance: [-2.0, -1.0]", "Theoretical variance bounds: [0, Inf]",
-    ] check_moments_and_range(; mean = 0, var = Interval(-2, -1))
+    ] check_moments_and_support(; mean = 0, var = Interval(-2, -1))
     @test_throws [
         "Provided lb=2.0, ub=1.0",
-    ] check_moments_and_range(; mean = 0, var = 1, lb = 2, ub = 1)
+    ] check_moments_and_support(; mean = 0, var = 1, lb = 2, ub = 1)
 end
 
 @testitem "Moment p-box: named bound evaluations" begin
@@ -337,8 +337,8 @@ end
     @test UncertaintyQuantification.bounds(meanvarminmax_quantile(0.75, 0.25, 0.1875, 0, 1)) == (0, 0)
 end
 
-@testitem "Moment p-box: variance and range" begin
-    p = ProbabilityBox(; var = 0.16, range = Interval(0, 1))
+@testitem "Moment p-box: variance and support" begin
+    p = ProbabilityBox(; var = 0.16, support = Interval(0, 1))
     @test mean(p).lb ≈ 0.2
     @test mean(p).ub ≈ 0.8
     @test UncertaintyQuantification.bounds(var(p)) == (0.16, 0.16)
@@ -346,45 +346,45 @@ end
     @test cdf(p, 0.5).ub ≈ 0.805
 
     # Maximum variance fixes the previously unknown mean and the endpoint law.
-    p = ProbabilityBox(; var = 0.25, range = Interval(0, 1))
+    p = ProbabilityBox(; var = 0.25, support = Interval(0, 1))
     @test UncertaintyQuantification.bounds(mean(p)) == (0.5, 0.5)
     @test UncertaintyQuantification.bounds(cdf(p, 0)) == (0.5, 0.5)
     @test UncertaintyQuantification.bounds(cdf(p, 0.5)) == (0.5, 0.5)
-    p = ProbabilityBox(; var = Interval(0.16, 1), range = Interval(0, 1))
+    p = ProbabilityBox(; var = Interval(0.16, 1), support = Interval(0, 1))
     @test UncertaintyQuantification.bounds(var(p)) == (0.16, 0.25)
     @test mean(p).lb ≈ 0.2
     @test mean(p).ub ≈ 0.8
 
-    # No positive variance lower bound gives the vacuous range envelope:
+    # No positive variance lower bound gives the vacuous support envelope:
     # point masses anywhere within the support remain feasible.
     for p in (
-            ProbabilityBox(; range = Interval(0, 1)),
-            ProbabilityBox(; var = 0, range = Interval(0, 1)),
-            ProbabilityBox(; var = Interval(0, 0.1), range = Interval(0, 1)),
+            ProbabilityBox(; support = Interval(0, 1)),
+            ProbabilityBox(; var = 0, support = Interval(0, 1)),
+            ProbabilityBox(; var = Interval(0, 0.1), support = Interval(0, 1)),
         )
         @test UncertaintyQuantification.bounds(cdf(p, 0.5)) == (0, 1)
         @test UncertaintyQuantification.bounds(quantile(p, 0.5)) == (0, 1)
     end
-    @test_throws ArgumentError ProbabilityBox(; var = 0.3, range = Interval(0, 1))
-    @test_throws ArgumentError ProbabilityBox(; var = Interval(0.3, 1), range = Interval(0, 1))
+    @test_throws ArgumentError ProbabilityBox(; var = 0.3, support = Interval(0, 1))
+    @test_throws ArgumentError ProbabilityBox(; var = Interval(0.3, 1), support = Interval(0, 1))
     @test_throws ArgumentError ProbabilityBox(; var = 1)
     @test_throws ArgumentError ProbabilityBox(; var = 1, lb = 0)
 end
 
 @testitem "Moment p-box: intersecting moment constraints" begin
-    p = ProbabilityBox(; mean = 0.5, range = Interval(0, 2))
+    p = ProbabilityBox(; mean = 0.5, support = Interval(0, 2))
     @test UncertaintyQuantification.bounds(var(p)) == (0, 0.75)
-    p = ProbabilityBox(; mean = Interval(1, 4), range = Interval(0, 2))
+    p = ProbabilityBox(; mean = Interval(1, 4), support = Interval(0, 2))
     @test UncertaintyQuantification.bounds(mean(p)) == (1, 2)
-    p = ProbabilityBox(; mean = 0.5, var = Interval(0.5, 10), range = Interval(0, 2))
+    p = ProbabilityBox(; mean = 0.5, var = Interval(0.5, 10), support = Interval(0, 2))
     @test UncertaintyQuantification.bounds(var(p)) == (0.5, 0.75)
-    p = ProbabilityBox(; mean = Interval(10, 12), range = Interval(10, 12))
+    p = ProbabilityBox(; mean = Interval(10, 12), support = Interval(10, 12))
     @test UncertaintyQuantification.bounds(var(p)) == (0, 1)
-    p = ProbabilityBox(; mean = Interval(-Inf, Inf), var = Interval(-1, 0.5), range = Interval(0, 2))
+    p = ProbabilityBox(; mean = Interval(-Inf, Inf), var = Interval(-1, 0.5), support = Interval(0, 2))
     @test UncertaintyQuantification.bounds(mean(p)) == (0, 2)
     @test UncertaintyQuantification.bounds(var(p)) == (0, 0.5)
-    @test_throws ArgumentError ProbabilityBox(; mean = 0.5, var = Interval(-2, -1), range = Interval(0, 2))
-    @test_throws ArgumentError ProbabilityBox(; mean = Interval(0, 0.1), var = Interval(0.2, 0.3), range = Interval(0, 1))
+    @test_throws ArgumentError ProbabilityBox(; mean = 0.5, var = Interval(-2, -1), support = Interval(0, 2))
+    @test_throws ArgumentError ProbabilityBox(; mean = Interval(0, 0.1), var = Interval(0.2, 0.3), support = Interval(0, 1))
 
     # A feasible endpoint law must not be rejected because of rounding in
     # the roots used to project variance information onto the mean interval.
@@ -395,39 +395,39 @@ end
         b = a + 10rand(rng)
         m = a + (b - a) * rand(rng)
         v = (m - a) * (b - m)
-        local p = ProbabilityBox(; mean = m, var = v, range = Interval(a, b))
+        local p = ProbabilityBox(; mean = m, var = v, support = Interval(a, b))
         @test UncertaintyQuantification.bounds(mean(p)) == (m, m)
         @test UncertaintyQuantification.bounds(var(p)) == (v, v)
         @test cdf(p, a).lb ≈ (b - m) / (b - a)
         # The same mean remains feasible when supplied in a wider interval.
-        p = ProbabilityBox(; mean = Interval(m, b), var = v, range = Interval(a, b))
+        p = ProbabilityBox(; mean = Interval(m, b), var = v, support = Interval(a, b))
         @test mean(p).lb <= m <= mean(p).ub
     end
 end
 
 @testitem "Moment p-box: theoretical moment bounds" begin
-    using UncertaintyQuantification: check_moments_and_range
+    using UncertaintyQuantification: check_moments_and_support
 
     # The midpoint is 15 on [10,20], including when the mean is omitted.
-    m, v, a, b = check_moments_and_range(; lb = 10, ub = 20)
+    m, v, a, b = check_moments_and_support(; lb = 10, ub = 20)
     @test UncertaintyQuantification.bounds(m) == (10, 20)
     @test UncertaintyQuantification.bounds(v) == (0, 25)
     @test (a, b) == (10, 20)
-    _, v, _, _ = check_moments_and_range(; mean = 11, lb = 10, ub = 20)
+    _, v, _, _ = check_moments_and_support(; mean = 11, lb = 10, ub = 20)
     @test UncertaintyQuantification.bounds(v) == (0, 9)
-    _, v, _, _ = check_moments_and_range(; mean = Interval(10, 12), lb = 10, ub = 20)
+    _, v, _, _ = check_moments_and_support(; mean = Interval(10, 12), lb = 10, ub = 20)
     @test UncertaintyQuantification.bounds(v) == (0, 16)
-    m, v, _, _ = check_moments_and_range(; var = 16, lb = 10, ub = 20)
+    m, v, _, _ = check_moments_and_support(; var = 16, lb = 10, ub = 20)
     @test UncertaintyQuantification.bounds(m) == (12, 18)
     @test UncertaintyQuantification.bounds(v) == (16, 16)
-    m, v, _, _ = check_moments_and_range(; mean = Interval(1, 5), var = 16, lb = 0, ub = 10)
+    m, v, _, _ = check_moments_and_support(; mean = Interval(1, 5), var = 16, lb = 0, ub = 10)
     @test UncertaintyQuantification.bounds(m) == (2, 5)
     @test UncertaintyQuantification.bounds(v) == (16, 16)
-    m, _, _, _ = check_moments_and_range(; var = 1.0e-16, lb = 0, ub = 1)
+    m, _, _, _ = check_moments_and_support(; var = 1.0e-16, lb = 0, ub = 1)
     @test m.lb ≈ 1.0e-16 rtol = 1.0e-12
-    @test_throws ArgumentError check_moments_and_range(; mean = Interval(), lb = 0, ub = 1)
-    @test_throws ArgumentError check_moments_and_range(; mean = 0.5, var = Interval(), lb = 0, ub = 1)
-    @test_throws ArgumentError check_moments_and_range(; mean = Interval(0, 1), lb = 10, ub = 20)
+    @test_throws ArgumentError check_moments_and_support(; mean = Interval(), lb = 0, ub = 1)
+    @test_throws ArgumentError check_moments_and_support(; mean = 0.5, var = Interval(), lb = 0, ub = 1)
+    @test_throws ArgumentError check_moments_and_support(; mean = Interval(0, 1), lb = 10, ub = 20)
 end
 
 @testitem "Moment p-box: classical bounds" begin
@@ -455,7 +455,7 @@ end
     @test quantile(p, 0.25).lb ≈ -7
     @test quantile(p, 0.25).ub ≈ 5
 
-    p = ProbabilityBox(; mean = 2, range = Interval(0, 5))
+    p = ProbabilityBox(; mean = 2, support = Interval(0, 5))
     @test cdf(p, 1).ub ≈ 0.75
     @test cdf(p, 4).lb ≈ 0.5
     @test quantile(p, 0.9).lb ≈ 5 - 3 / 0.9
@@ -507,7 +507,7 @@ end
 
     # Independent CDF inversion is a test oracle, not an evaluation path.
     function inverse_cdf(pbox, u, endpoint)
-        left, right = UncertaintyQuantification.bounds(pbox.range)
+        left, right = UncertaintyQuantification.bounds(pbox.support)
         endpoint(cdf(pbox, left)) >= u && return left
         for _ in 1:80
             mid = left + (right - left) / 2
@@ -522,11 +522,11 @@ end
 
     # An endpoint law at the largest feasible mean produces a CDF plateau.
     # Its upper quantile uses the limit over means, not the plateau's far end.
-    plateau = ProbabilityBox(; var = 0.1875, range = Interval(0, 1))
+    plateau = ProbabilityBox(; var = 0.1875, support = Interval(0, 1))
     @test cdf(plateau, 0.5).lb == 0.25
     @test UncertaintyQuantification.bounds(quantile(plateau, 0.25)) == (0, 0.5)
     # Higher precision keeps CDF rounding from moving the plateau's first crossing.
-    reference = ProbabilityBox(; var = big"0.1875", range = Interval(big"0", big"1"))
+    reference = ProbabilityBox(; var = big"0.1875", support = Interval(big"0", big"1"))
     for u in (prevfloat(0.25), 0.25, nextfloat(0.25))
         q = quantile(plateau, u)
         @test q.lb ≈ inverse_cdf(reference, BigFloat(u), UncertaintyQuantification.hi) atol = 1.0e-14
@@ -541,11 +541,11 @@ end
         vl = (mh - a) * (b - mh)
         for means in (Interval(ml, mh), Interval((ml + mh) / 2, mh)),
                 variance in (vl, Interval(vl, width^2 / 4))
-            p = ProbabilityBox(; mean = means, var = variance, range = Interval(a, b))
+            p = ProbabilityBox(; mean = means, var = variance, support = Interval(a, b))
             reference_box = ProbabilityBox(;
                 mean = Interval(BigFloat(means.lb), BigFloat(means.ub)),
                 var = Interval(BigFloat(var(p).lb), BigFloat(var(p).ub)),
-                range = Interval(BigFloat(a), BigFloat(b)),
+                support = Interval(BigFloat(a), BigFloat(b)),
             )
             @test quantile(p, u).ub == mh - (b - mh)
             for probability in (u - 1.0e-6, prevfloat(u), u, nextfloat(u), u + 1.0e-6)
@@ -558,7 +558,7 @@ end
 
     # Near equality is not equality: a slightly smaller minimum variance still
     # permits quantiles at the upper support endpoint at this probability.
-    smaller_variance = ProbabilityBox(; mean = Interval(0.25, 0.75), var = prevfloat(0.1875), range = Interval(0, 1))
+    smaller_variance = ProbabilityBox(; mean = Interval(0.25, 0.75), var = prevfloat(0.1875), support = Interval(0, 1))
     @test quantile(smaller_variance, 0.25).ub == 1
 
     for i in 1:100
@@ -578,14 +578,14 @@ end
     end
 
     # Wide support must not erase mean/variance tail bounds through normalization.
-    p = MomentProbabilityBox(; mean = 0, var = 1, range = Interval(-1.0e150, 1.0e150))
+    p = MomentProbabilityBox(; mean = 0, var = 1, support = Interval(-1.0e150, 1.0e150))
     @test quantile(p, 0.5).lb ≈ -1
     @test quantile(p, 0.5).ub ≈ 1
     @test quantile(p, 0.1).lb ≈ -3
     @test quantile(p, 0.1).ub ≈ 1 / 3
 
     # Keep both complementary probabilities when a tail is below machine epsilon.
-    p = MomentProbabilityBox(; mean = 0, var = 1.0e-320, range = Interval(-1, 1))
+    p = MomentProbabilityBox(; mean = 0, var = 1.0e-320, support = Interval(-1, 1))
     tiny_tail = quantile(p, 1.0e-320)
     @test tiny_tail.lb ≈ -1
     @test tiny_tail.ub ≈ 1.0e-320 rtol = 1.0e-3
@@ -639,8 +639,8 @@ end
                 ProbabilityBox(; mean = m, ub = 1),
                 ProbabilityBox(; mean = m, lb = 0, ub = 1),
                 ProbabilityBox(; mean = m, var = v, lb = 0, ub = 1),
-                ProbabilityBox(; var = v, range = Interval(0, 1)),
-                ProbabilityBox(; var = Interval(v / 2, 2v), range = Interval(0, 1)),
+                ProbabilityBox(; var = v, support = Interval(0, 1)),
+                ProbabilityBox(; var = Interval(v / 2, 2v), support = Interval(0, 1)),
                 ProbabilityBox(; mean = Interval(m - 0.05, m + 0.05), var = Interval(v / 2, 2v), lb = 0, ub = 1),
             )
             for x in (xs..., 0.0, 0.25, 0.5, 0.75, 1.0)

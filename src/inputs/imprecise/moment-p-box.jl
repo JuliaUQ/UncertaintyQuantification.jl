@@ -1,20 +1,20 @@
 """
-    MomentProbabilityBox(; mean = nothing, var = nothing, lb = -Inf, ub = Inf, range = nothing)
-    ProbabilityBox(; mean = nothing, var = nothing, lb = -Inf, ub = Inf, range = nothing)
+    MomentProbabilityBox(; mean = nothing, var = nothing, lb = -Inf, ub = Inf, support = nothing)
+    ProbabilityBox(; mean = nothing, var = nothing, lb = -Inf, ub = Inf, support = nothing)
 
 Construct a distribution-free p-box from moment constraints and/or support
 bounds. Return a [`MomentProbabilityBox`](@ref), a concrete subtype of
-`AbstractProbabilityBox{MomentConstraints}` with explicit `mean`, `var` and `range` fields.
+`AbstractProbabilityBox{MomentConstraints}` with explicit `mean`, `var` and `support` fields.
 `mean` and `var` accept a `Real` or an [`Interval`](@ref); `var` is the
 population variance, not the standard deviation. An omitted variance is unknown.
 An omitted mean requires finite support bounds and is inferred from the support
-and variance constraints. Omitting both moments gives a range-only p-box.
-`range=Interval(a, b)` is shorthand for `lb=a, ub=b`.
+and variance constraints. Omitting both moments gives a support-only p-box.
+`support=Interval(a, b)` is shorthand for `lb=a, ub=b`.
 
 # Fields
 - `mean::Interval`: Mean values; a precise input becomes a point interval.
 - `var::Interval`: Variances; a precise input becomes a point interval.
-- `range::Interval`: Support bounds, which may have infinite endpoints.
+- `support::Interval`: Support bounds, which may have infinite endpoints.
 
 # Bound construction and selection
 
@@ -25,11 +25,11 @@ Constructions follow Sections 6.1–6.3 of
 |:--|:--|:--|
 | Mean + variance, unbounded support | One-sided Chebyshev | Mean–variance tail inequalities. |
 | Mean + lower or upper bound | Markov | Apply Markov to `X-lb` or `ub-X`. |
-| Mean + finite range, unknown variance | Markov from both endpoints | Intersect the shifted and reflected Markov bounds. |
+| Mean + finite support, unknown variance | Markov from both endpoints | Intersect the shifted and reflected Markov bounds. |
 | Mean + variance + one support endpoint | Cantelli construction in Gray et al. | Combine one-sided Chebyshev and Markov using the known endpoint (Section 6.2). |
-| Mean + variance + finite range | Min–max–mean–variance | Optimize the bounded moment constraints (Section 6.3). |
-| Variance + finite range, unknown mean | Min–max–mean–variance | Envelope the bounds over all feasible means inferred from the range and variance. |
-| Finite range only | Range envelope | All distributions supported within the range remain possible. |
+| Mean + variance + finite support | Min–max–mean–variance | Optimize the bounded moment constraints (Section 6.3). |
+| Variance + finite support, unknown mean | Min–max–mean–variance | Envelope the bounds over all feasible means inferred from the support and variance. |
+| Finite support only | Support envelope | All distributions within the specified support remain possible. |
 
 
 # Feasibility and interval moments
@@ -43,14 +43,14 @@ distributions that do not satisfy the original moment constraints.
 Wrap the result in [`RandomVariable`](@ref) for sampling and [`RandomSlicing`](@ref).
 Parametric [`DoubleLoop`](@ref) analysis is not supported.
 
-Check [`check_moments_and_range`](@ref) for how feasibility constraints are computed
+Check [`check_moments_and_support`](@ref) for how feasibility constraints are computed
 
 # References
 
 - Chebyshev, *[Des valeurs moyennes](https://www.numdam.org/item/JMPA_1867_2_12__177_0/)*
   (1867), pp. 177–184: the classical two-sided inequality.
 - Chebyshev, *[Sur les valeurs limites des intégrales](https://www.numdam.org/item/JMPA_1874_2_19__157_0/)*
-  (1874), pp. 159–160: piecewise bounds from range, mean and variance; their
+  (1874), pp. 159–160: piecewise bounds from support, mean and variance; their
   unbounded-support limits give the one-sided mean–variance bounds.
 - Markoff, *[Sur une question de maximum et de minimum proposée par M. Tchebycheff](https://archive.ymsc.tsinghua.edu.cn/pacm_download/117/4885-11511_2006_Article_BF02406729.pdf)*
   (1886), *Acta Mathematica* **9**, pp. 57–70: historical background on the
@@ -67,44 +67,44 @@ Check [`check_moments_and_range`](@ref) for how feasibility constraints are comp
 # Examples
 ```julia
 ProbabilityBox(; mean = 0, var = 1)                 # Chebyshev
-ProbabilityBox(; mean = 2, range = Interval(0, 5))  # Markov from both endpoints
+ProbabilityBox(; mean = 2, support = Interval(0, 5))  # Markov from both endpoints
 ProbabilityBox(; mean = 2, lb = 0)                 # shifted Markov
 ProbabilityBox(; mean = 2, ub = 5)                 # reflected Markov
 ProbabilityBox(; mean = 0, var = 3, lb = -1)        # Cantelli
 ProbabilityBox(; mean = 0, var = 1, ub = 2)         # reflected Cantelli
-ProbabilityBox(; mean = Interval(1, 2), var = Interval(0.2, 1), range = Interval(0, 5))
-ProbabilityBox(; var = Interval(0.2, 1), range = Interval(0, 5))
-ProbabilityBox(; range = Interval(0, 5))           # range only
+ProbabilityBox(; mean = Interval(1, 2), var = Interval(0.2, 1), support = Interval(0, 5))
+ProbabilityBox(; var = Interval(0.2, 1), support = Interval(0, 5))
+ProbabilityBox(; support = Interval(0, 5))           # support only
 MomentProbabilityBox(; mean = 0, var = 1)          # direct constructor
 ```
 """
 struct MomentProbabilityBox <: AbstractProbabilityBox{MomentConstraints}
     mean::Interval
     var::Interval
-    range::Interval
+    support::Interval
 
     function MomentProbabilityBox(;
             mean::Union{Nothing, Real, Interval} = nothing,
             var::Union{Nothing, Real, Interval} = nothing,
-            lb::Real = -Inf, ub::Real = Inf, range::Union{Nothing, Interval} = nothing,
+            lb::Real = -Inf, ub::Real = Inf, support::Union{Nothing, Interval} = nothing,
         )
-        if range !== nothing
+        if support !== nothing
             (lb == -Inf && ub == Inf) ||
-                throw(ArgumentError("Specify either range or lb/ub, not both."))
-            lb, ub = bounds(range)
+                throw(ArgumentError("Specify either support or lb/ub, not both."))
+            lb, ub = bounds(support)
         end
-        mean, var, lb, ub = check_moments_and_range(; mean, var, lb, ub)
+        mean, var, lb, ub = check_moments_and_support(; mean, var, lb, ub)
         return new(mean, var, Interval(lb, ub))
     end
 end
 
 """
-    check_moments_and_range(; mean = nothing, var = nothing, lb = -Inf, ub = Inf)
+    check_moments_and_support(; mean = nothing, var = nothing, lb = -Inf, ub = Inf)
 
 Check consistency and tighten moment information using theoretical bounds implied
 by the support. Return `(mean_interval, variance_interval, lb, ub)`. 
 
-For example, for a range = [a, b], is impossible to have:
+For example, with support `[a, b]`, it is impossible to have:
 
 `mean ∩ [a, b] = ∅`
 `var ∩ [0, (b-a)^2/4] = ∅`
@@ -112,7 +112,7 @@ For example, for a range = [a, b], is impossible to have:
 We may thus check that these intersections are non-empty, but also tightened intervals.
 If the mean and variance are known, their theoretical bounds are returned. An empty intersection is impossible and throws `ArgumentError`; for example, `mean=Interval(3, 4)` cannot be consistent with `lb=0, ub=2`.
 
-An omitted mean requires finite support bounds and starts as the full range.
+An omitted mean requires finite support bounds and starts as the full support.
 An omitted variance starts as `[0, Inf]` and requires at least one finite support
 bound.
 
@@ -120,14 +120,14 @@ For finite support `[a, b]`, feasible moments satisfy `v ≤ (m-a)*(b-m)`.
 With no mean information this gives `[0, (b-a)^2/4]`, whose upper bound is
 attained by equal probability masses at the two endpoints (the maximum variance of an interval). 
 A specified mean can give a smaller upper bound, attained by suitable endpoint probabilities.
-Evaluate this quadratic at both mean endpoints and at the range midpoint
+Evaluate this quadratic at both mean endpoints and at the support midpoint
 `a + (b-a)/2` when it belongs to the mean interval. Intersect the supplied variance
 with `[0, max(v1, v2, v3)]`. As an extra tightening step, solving
 `(m-a)*(b-m) ≥ variance_interval.lb` tightens the mean interval. An exactly known
 mean at a finite support endpoint forces zero variance. Inconsistent joint
 constraints also throw `ArgumentError`.
 """
-function check_moments_and_range(;
+function check_moments_and_support(;
         mean::Union{Nothing, Real, Interval} = nothing,
         var::Union{Nothing, Real, Interval} = nothing,
         lb::Real = -Inf, ub::Real = Inf,
@@ -144,7 +144,7 @@ function check_moments_and_range(;
     mean = mean ∩ support
     isempty(mean) && throw(
         ArgumentError(
-            "Mean ∩ range = ∅.\nProvided mean: $provided_mean\nTheoretical mean bounds: $support",
+            "Mean ∩ support = ∅.\nProvided mean: $provided_mean\nTheoretical mean bounds: $support",
         )
     )
     # Intersecting with unbounded support can still leave infinite mean bounds.
@@ -177,7 +177,7 @@ function check_moments_and_range(;
     var = var ∩ max_var
     isempty(var) && throw(
         ArgumentError(
-            "Variance ∩ theoretical variance bounds = ∅.\nProvided variance: $provided_var\nTheoretical variance bounds: $max_var\nMean used for variance bounds: $mean; range: $support",
+            "Variance ∩ theoretical variance bounds = ∅.\nProvided variance: $provided_var\nTheoretical variance bounds: $max_var\nMean used for variance bounds: $mean; support: $support",
         )
     )
     isfinite(lo(var)) || throw(ArgumentError("Variance must have a finite lower bound."))
@@ -281,8 +281,8 @@ ProbabilityBox(; kwargs...) = MomentProbabilityBox(; kwargs...)
 
 mean(p::MomentProbabilityBox) = p.mean
 var(p::MomentProbabilityBox) = p.var
-minimum(p::MomentProbabilityBox) = iszero(var(p).ub) ? mean(p).lb : p.range.lb
-maximum(p::MomentProbabilityBox) = iszero(var(p).ub) ? mean(p).ub : p.range.ub
+minimum(p::MomentProbabilityBox) = iszero(var(p).ub) ? mean(p).lb : p.support.lb
+maximum(p::MomentProbabilityBox) = iszero(var(p).ub) ? mean(p).ub : p.support.ub
 insupport(p::MomentProbabilityBox, x::Real) = minimum(p) <= x <= maximum(p)
 
 function bounds(::MomentProbabilityBox)
@@ -306,7 +306,7 @@ statement is in Cantelli's
 Section 7, p. 53, equations (19) and (21), in the 1928 Bologna congress proceedings
 (vol. 6, published 1932). 
 
-Moment constraints must be consistent; see [`check_moments_and_range`](@ref).
+Moment constraints must be consistent; see [`check_moments_and_support`](@ref).
 """
 function chebyshev_cdf(x::Real, m::Union{Real, Interval}, v::Union{Real, Interval})
     x, m, v = _moment_float.((x, m, v))
@@ -368,7 +368,7 @@ end
 
 Return shifted/reflected Markov CDF bounds from a precise or interval mean and
 support endpoints. Either endpoint may be infinite. Moment and support
-constraints must be consistent; see [`check_moments_and_range`](@ref).
+constraints must be consistent; see [`check_moments_and_support`](@ref).
 
 Apply `P(Y ≥ y) ≤ E[Y]/y` for `y > 0` to the nonnegative variable `Y=X-lb`
 or `Y=ub-X`. The inequality follows directly from
@@ -472,7 +472,7 @@ end
 Return the mean–variance–minimum–maximum CDF bounds described in Section 6.3 of
 [Gray et al. (2022)](https://doi.org/10.1016/j.ijar.2022.04.001).
 Precise and interval moments are supported, and with an infinite
-endpoint, reduce to [`cantelli_cdf`](@ref). Inputs must satisfy [`check_moments_and_range`](@ref).
+endpoint, reduce to [`cantelli_cdf`](@ref). Inputs must satisfy [`check_moments_and_support`](@ref).
 """
 function meanvarminmax_cdf(
         x::Real, m::Union{Real, Interval}, v::Union{Real, Interval}, a::Real, b::Real,
@@ -621,7 +621,7 @@ end
 
 # A variance interval is redundant when it contains all variances permitted by
 # the checked mean and support. This also recognizes an omitted variance after
-# check_moments_and_range has tightened its original [0, Inf] interval.
+# check_moments_and_support has tightened its original [0, Inf] interval.
 function _has_informative_variance(m, v, a, b)
     lo(v) > 0 && return true
     (lo(m) == hi(m) == a || lo(m) == hi(m) == b) && return false
@@ -634,7 +634,7 @@ end
 
 function cdf(p::MomentProbabilityBox, x::Real)
     m, v = mean(p), var(p)
-    a, b = bounds(p.range)
+    a, b = bounds(p.support)
     if !isfinite(a) && !isfinite(b)
         return chebyshev_cdf(x, m, v)
     elseif !_has_informative_variance(m, v, a, b)
@@ -647,7 +647,7 @@ end
 
 function quantile(p::MomentProbabilityBox, u::Real)
     m, v = mean(p), var(p)
-    a, b = bounds(p.range)
+    a, b = bounds(p.support)
     if !isfinite(a) && !isfinite(b)
         return chebyshev_quantile(u, m, v)
     elseif !_has_informative_variance(m, v, a, b)
@@ -659,7 +659,7 @@ function quantile(p::MomentProbabilityBox, u::Real)
 end
 
 function reverse_quantile(p::MomentProbabilityBox, x::Interval)
-    if bounds(x) == (-Inf, Inf) && bounds(p.range) == (-Inf, Inf) && isinf(var(p).ub)
+    if bounds(x) == (-Inf, Inf) && bounds(p.support) == (-Inf, Inf) && isinf(var(p).ub)
         # Every interior probability has this same slice; return its midpoint.
         return 0.5
     end

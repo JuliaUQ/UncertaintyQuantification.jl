@@ -24,7 +24,7 @@ JointDistribution
 ## Functions
 
 ```@docs
-UncertaintyQuantification.check_moments_and_range
+UncertaintyQuantification.check_moments_and_support
 UncertaintyQuantification.chebyshev_cdf
 UncertaintyQuantification.chebyshev_quantile
 UncertaintyQuantification.cantelli_cdf
