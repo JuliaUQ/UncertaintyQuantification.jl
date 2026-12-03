@@ -1,4 +1,10 @@
 # TODO: Add interval propagation method
+"""
+The `SlicingModel` is a utility model operating in standard normal space and exclusively used in `RandomSlicing`.
+It captures the original `models` and `inputs` and transforms the samples to physical space before propagating the intervals.
+
+The `max` property decides which bound of the the resulting interval is returned, with `max=true` referring to the upper bound.
+"""
 struct SlicingModel <: UQModel
     models::AbstractVector{<:UQModel}
     inputs::AbstractVector{<:UQInput}
