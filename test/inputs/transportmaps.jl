@@ -15,16 +15,11 @@
     quadrature = GaussHermiteWeights(3, 2)
     var_names = [:x1, :x2]
 
-    tm = mapfromdensity(map, target, quadrature, var_names)
+    tm = TransportMap(map, target, quadrature, var_names)
 
-    @test tm isa JointDistribution
-    @test tm.d isa TransportMap
-    @test tm.d isa MultivariateDistribution
-    @test tm.d isa ContinuousMultivariateDistribution
-    @test length(tm.m) == 2
-    @test tm.m == names(tm.d)
-    @test tm.m == var_names
-    @test tm.d.target == target
+    @test tm isa JointDistribution{TransportMapDistribution{PolynomialMap}, Symbol}
+    @test names(tm) == var_names
+    @test forwarddirection(tm.d.map) === :target
 
     samples = sample(tm, 100)
     @test nrow(samples) == 100
@@ -37,7 +32,7 @@
     @test isapprox(p, pdf(target_dist, x_test); atol = 1.0e-8)
     @test isapprox(p2, pdf(target_dist, x_test); atol = 1.0e-8)
 
-    X_test = hcat(samples.x1, samples.x2)
+    X_test = permutedims(Matrix(samples))
     p_vec = pdf(tm.d, X_test)
     @test length(p_vec) == 100
     @test all(p_vec .> 0)
@@ -49,16 +44,18 @@
     @test lp2 ≈ log(p)
 
     # Test transformations
-    Z = DataFrame(; x1 = randn(10), x2 = randn(10))
+    Z = DataFrame(; x2 = randn(10), label = fill("keep", 10), x1 = randn(10))
     Z_copy = copy(Z)
     to_physical_space!(tm, Z)
 
     X = copy(Z)
     to_standard_normal_space!(tm, X)
-    @test isapprox(Matrix(X), Matrix(Z_copy); atol = 1.0e-8)
+    @test names(X) == names(Z_copy)
+    @test X.label == Z_copy.label
+    @test Matrix(X[:, var_names]) ≈ Matrix(Z_copy[:, var_names]) atol = 1.0e-8
 
     Z_diag = DataFrame(; x1 = randn(10), x2 = randn(10))
-    vd = variancediagnostic(tm.d, Z_diag)
+    vd = variancediagnostic(tm, target, Z_diag)
     @test isapprox(vd, 0; atol = 1.0e-8)
 
     # Test mean, var, std
@@ -79,12 +76,12 @@
 
     # Test with custom quadrature
     quad_custom = GaussHermiteWeights(5, 2)
-    tm_mean_custom = mean(tm.d, quad_custom)
+    tm_mean_custom = mean(tm.d; quad = quad_custom)
     @test length(tm_mean_custom) == 2
     @test isapprox(tm_mean_custom, μ; atol = 1.0e-2)
 
     # Test median
-    tm_median = median(tm.d)
+    tm_median = median(tm)
     @test length(tm_median) == 2
     @test isapprox(tm_median, μ; atol = 1.0e-2)  # For Gaussian, median = mean
 
@@ -105,17 +102,11 @@ end
 
     # Create transport map from samples
     map = PolynomialMap(2, 1)
-    tm_samples = mapfromsamples(map, X_df)
+    tm_samples = TransportMap(map, X_df)
 
-    @test all(names(tm_samples) .== [:x1, :x2])
-
-    @test tm_samples isa JointDistribution
-    @test tm_samples.d isa TransportMapFromSamples
-    @test tm_samples.d isa MultivariateDistribution
-    @test tm_samples.d isa ContinuousMultivariateDistribution
-    @test length(tm_samples.m) == 2
-    @test tm_samples.m == [:x1, :x2]
-    @test nrow(tm_samples.d.samples) == 500
+    @test names(tm_samples) == [:x1, :x2]
+    @test tm_samples isa JointDistribution{TransportMapDistribution{ComposedMap}, Symbol}
+    @test forwarddirection(tm_samples.d.map) === :reference
 
     # Test sampling
     new_samples = sample(tm_samples, 50)
@@ -131,7 +122,7 @@ end
     @test p2 > 0
 
     # Test pdf with matrix
-    X_test = X_samples[1:10, :]
+    X_test = permutedims(X_samples[1:10, :])
     p_vec = pdf(tm_samples.d, X_test)
     @test length(p_vec) == 10
     @test all(p_vec .> 0)
@@ -170,11 +161,11 @@ end
 
     # Test with custom quadrature
     quad_custom = GaussHermiteWeights(5, 2)
-    tm_mean_custom = mean(tm_samples.d, quad_custom)
+    tm_mean_custom = mean(tm_samples.d; quad = quad_custom)
     @test length(tm_mean_custom) == 2
 
     # Test median
-    tm_median = median(tm_samples.d)
+    tm_median = median(tm_samples)
     @test length(tm_median) == 2
     @test isapprox(tm_median, μ; atol = 2.0e-1)  # For Gaussian, median ≈ mean (approximation from samples)
 
@@ -200,8 +191,9 @@ end
 
     tm = mapfromdensity(map, target, quadrature, names(prior), prior)
 
-    @test !isnothing(tm.d.transform_density)
-    @test length(tm.d.transform_density) == 2
+    @test tm.d.map.layers[end] isa MarginalMap
+    @test minimum(tm) == [0.0, -2.0]
+    @test maximum(tm) == [5.0, 3.0]
 
     # Test sampling in target space
     samples = sample(tm, 100)
@@ -224,7 +216,7 @@ end
     @test isapprox(tm_std, sqrt.(tm_var); atol = 1.0e-10)
 
     # Test median
-    tm_median = median(tm.d)
+    tm_median = median(tm)
     @test length(tm_median) == 2
     @test all(0 .<= tm_median[1] .<= 5)  # Within bounds for x1
     @test all(-2 .<= tm_median[2] .<= 3)  # Within bounds for x2
@@ -240,11 +232,43 @@ end
 
     # Test pdf
     x_test = [-10.0, 0]
-    @test pdf(tm, x_test) ≈ 0
+    @test pdf(tm, x_test) == 0
+    @test logpdf(tm, x_test) == -Inf
+    @test !insupport(tm, x_test)
     @test pdf(tm, [2, 0]) > 0
 
     # Sampling
     samp = rand(tm.d)
     @test length(samp) == 2
     @test insupport(tm, samp)
+end
+
+@testitem "TransportMap with Uniform references" setup = [TestSetup] begin
+    using TransportMaps
+
+    samples = DataFrame(x = range(0.02, 0.98; length = 60))
+    target = MapTargetDensity(x -> logpdf(Normal(), x[1]))
+    z = [-2, 0, 1]
+
+    for reference in (Uniform(0, 1), Uniform(-1, 1))
+        density_map = PolynomialMap(1, 5, reference)
+        quadrature = GaussLegendreWeights(5, density_map)
+        from_density = TransportMap(density_map, target, quadrature, [:x])
+        from_samples = mapfromsamples(PolynomialMap(1, 2, reference), samples)
+
+        for jd in (from_density, from_samples)
+            df = DataFrame(x = z)
+            native = reshape(quantile.(reference, cdf.(Normal(), z)), :, 1)
+            map = jd.d.map
+            physical = forwarddirection(map) === :target ?
+                TransportMaps.evaluate(map, native) : TransportMaps.inverse(map, native)
+
+            to_physical_space!(jd, df)
+            @test df.x ≈ vec(physical)
+            to_standard_normal_space!(jd, df)
+            @test df.x ≈ z atol = 2.0e-5
+            @test size(sample(jd, 5)) == (5, 1)
+            @test all(isfinite, mean(jd))
+        end
+    end
 end

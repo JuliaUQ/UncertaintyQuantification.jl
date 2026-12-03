@@ -16,10 +16,10 @@ end
     )
 
     tm_result = bayesianupdating(df -> df.L, [logL], tm_log)
-    @test !iszero(getcoefficients(tm_result.d.map))
+    @test !iszero(getcoefficients(tm_log.transportmap))
 
     @test tm_result isa JointDistribution
-    @test tm_result.d isa TransportMap
+    @test tm_result.d isa TransportMapDistribution
     @test length(tm_result.m) == 2
 
     posterior_samples = sample(tm_result, 10)

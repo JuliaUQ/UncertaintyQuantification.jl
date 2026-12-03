@@ -5,6 +5,7 @@ CurrentModule = UncertaintyQuantification
 ```
 
 Transport maps for density transformation and variational inference.
+For more information, refer to the [TransportMaps.jl documentation.](https://juliauq.github.io/TransportMaps.jl/stable/)
 
 ## Index
 
@@ -12,34 +13,12 @@ Transport maps for density transformation and variational inference.
 Pages = ["transportmaps.md"]
 ```
 
-## Types
-
-```@docs
-TransportMap
-TransportMapFromSamples
-```
-
 ## Functions
 
 ```@docs
-mapfromdensity
-mapfromsamples
-to_physical_space!(tm::TransportMap, Z::DataFrame)
-to_physical_space!(tm::TransportMapFromSamples, Z::DataFrame)
-to_standard_normal_space!(tm::TransportMap, X::DataFrame)
-to_standard_normal_space!(tm::TransportMapFromSamples, X::DataFrame)
-sample(tm::AbstractTransportMap, n::Integer=1)
-pdf(tm::TransportMap, x::AbstractVector{<:Real})
-pdf(tm::TransportMap, X::AbstractMatrix{<:Real})
-pdf(tm::TransportMapFromSamples, x::AbstractVecOrMat{<:Real})
-logpdf(tm::AbstractTransportMap, x::AbstractVecOrMat{<:Real})
-mean(tm::TransportMap, quad::AbstractQuadratureWeights=SparseSmolyakWeights)
-mean(tm::TransportMapFromSamples, quad::AbstractQuadratureWeights=SparseSmolyakWeights)
-var(tm::TransportMap, quad::AbstractQuadratureWeights=SparseSmolyakWeights)
-var(tm::TransportMapFromSamples, quad::AbstractQuadratureWeights=SparseSmolyakWeights)
-std(tm::TransportMap, quad::AbstractQuadratureWeights=SparseSmolyakWeights)
-std(tm::TransportMapFromSamples, quad::AbstractQuadratureWeights=SparseSmolyakWeights)
-median(tm::TransportMap)
-median(tm::TransportMapFromSamples)
+TransportMap
+to_physical_space!(::JointDistribution{<:TransportMaps.TransportMapDistribution, Symbol}, ::DataFrame)
+to_standard_normal_space!(::JointDistribution{<:TransportMaps.TransportMapDistribution, Symbol}, ::DataFrame)
+median(::JointDistribution{<:TransportMaps.TransportMapDistribution, Symbol})
 variancediagnostic
 ```
