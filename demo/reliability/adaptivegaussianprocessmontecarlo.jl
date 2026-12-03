@@ -14,16 +14,12 @@ g4 = Model(df -> (df.x2 .- df.x1) .+ k / sqrt(2), :g4)
 models = [g1, g2, g3, g4]
 g = df -> min.(df.g1, df.g2, df.g3, df.g4)
 
-optim = MaximumLikelihoodEstimation(
-    Optim.Adam(alpha = 0.005), Optim.Options(; iterations = 10, show_trace = false)
-)
 akmcs = AdaptiveGaussianProcessMonteCarlo(
     1_000_000,
     QuasiMonteCarloSampling(10, LatinHypercubeSample()),
     DeviationNumber(),
     2.0,
-    200;
-    optimizer = optim
+    200
 )
 
 pf_akmcs, std_akmcs, samples_akmcs, adaptive_gp =
@@ -39,11 +35,11 @@ n_grid = length(grid)
 contour_data = DataFrame(x1 = repeat(grid, inner = n_grid), x2 = repeat(grid, outer = n_grid))
 
 evaluate!(models, contour_data)
-contour_data.g = g(contour_data)
+contour_data.performance = g(contour_data)
 evaluate!(adaptive_gp, contour_data)
 
-true_values = reshape(contour_data.g, n_grid, n_grid)
-gp_values = reshape(contour_data.g_mean, n_grid, n_grid)
+true_values = reshape(contour_data.performance, n_grid, n_grid)
+gp_values = reshape(contour_data.performance_mean, n_grid, n_grid)
 
 contour(
     grid, grid, true_values; levels = [0.0], linewidth = 1, label = "g",

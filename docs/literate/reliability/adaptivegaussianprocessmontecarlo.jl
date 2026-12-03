@@ -59,7 +59,7 @@ g = df -> min.(df.g1, df.g2, df.g3, df.g4)
 We now construct the adaptive Gaussian process Monte Carlo simulation.
 We use a small number of initial samples to initially train the GP surrogate. The initial
 samples are generated using a quasi-Monte Carlo method. Very few samples are needed to
-initially train the GP surrogate. The acquisition function is set to `DeviationNumber()`,
+initially train the GP surrogate. The acquisition function is set to [`DeviationNumber`](@ref),
 which selects the next point to evaluate based on the deviation number, i.e., the points
 with a high potential risk of crossing the predicted separator limit state function,
 approximated by GP. The enrichment stops when the deviation number is below a threshold
@@ -70,16 +70,12 @@ optimized after each enrichment.
 
 #md using Random #hide
 #md Random.seed!(67) #hide
-optim = MaximumLikelihoodEstimation(
-    Optim.Adam(alpha = 0.005), Optim.Options(; iterations = 10, show_trace = false)
-)
 akmcs = AdaptiveGaussianProcessMonteCarlo(
     1_000_000,
     QuasiMonteCarloSampling(10, LatinHypercubeSample()),
     DeviationNumber(),
     2.0,
-    200;
-    optimizer = optim
+    200
 )
 #md nothing # hide
 
@@ -111,15 +107,15 @@ n_grid = length(grid)
 contour_data = DataFrame(x1 = repeat(grid, inner = n_grid), x2 = repeat(grid, outer = n_grid))
 #md nothing # hide
 
-# Evaluate the `models` and compute the final limit state value ``g``
+# Evaluate the `models` and compute the series system limit state value ``g``
 evaluate!(models, contour_data)
-contour_data.g = g(contour_data)
+contour_data.performance = g(contour_data)
 evaluate!(adaptive_gp, contour_data)
 #md nothing # hide
 
 # Reshape the data and contour the limit states
-true_values = reshape(contour_data.g, n_grid, n_grid)
-gp_values = reshape(contour_data.g_mean, n_grid, n_grid)
+true_values = reshape(contour_data.performance, n_grid, n_grid)
+gp_values = reshape(contour_data.performance_mean, n_grid, n_grid)
 
 contour(
     grid, grid, true_values; levels = [0.0], linewidth = 1, label = "g",
