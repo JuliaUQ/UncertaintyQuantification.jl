@@ -71,6 +71,7 @@ makedocs(;
         "References" => "references.md",
     ],
     warnonly = false,
+    checkdocs = :exports,
     draft = false,
     source = "src",
     build = "build",
