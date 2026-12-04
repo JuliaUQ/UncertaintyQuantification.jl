@@ -89,8 +89,9 @@ struct MomentProbabilityBox <: AbstractProbabilityBox{MomentConstraints}
             lb::Real = -Inf, ub::Real = Inf, support::Union{Nothing, Interval} = nothing,
         )
         if support !== nothing
-            (lb == -Inf && ub == Inf) ||
+            if lb != -Inf || ub != Inf
                 throw(ArgumentError("Specify either support or lb/ub, not both."))
+            end
             lb, ub = bounds(support)
         end
         mean, var, lb, ub = check_moments_and_support(; mean, var, lb, ub)
@@ -134,26 +135,31 @@ function check_moments_and_support(;
     )
     mean, var, lb, ub = _moment_float.((mean, var, lb, ub))
 
-    (lb < Inf && ub > -Inf && lb <= ub) ||
+    if !(lb < Inf && ub > -Inf && lb <= ub)
         throw(ArgumentError("Support bounds must be ordered and contain finite values. Provided lb=$lb, ub=$ub."))
+    end
     support = Interval(lb, ub)
     if mean === nothing
         mean = support
     end
     provided_mean = mean
     mean = mean ∩ support
-    isempty(mean) && throw(
-        ArgumentError(
-            "Mean ∩ support = ∅.\nProvided mean: $provided_mean\nTheoretical mean bounds: $support",
+    if isempty(mean)
+        throw(
+            ArgumentError(
+                "Mean ∩ support = ∅.\nProvided mean: $provided_mean\nTheoretical mean bounds: $support",
+            )
         )
-    )
+    end
     # Intersecting with unbounded support can still leave infinite mean bounds.
-    (isfinite(lo(mean)) && isfinite(hi(mean))) ||
+    if !isfinite(lo(mean)) || !isfinite(hi(mean))
         throw(ArgumentError("Mean bounds must be finite after intersecting the support."))
+    end
 
     if var === nothing
-        (isfinite(lb) || isfinite(ub)) ||
+        if !isfinite(lb) && !isfinite(ub)
             throw(ArgumentError("Supply a variance or at least one finite support bound."))
+        end
         var = Interval(0.0, Inf)
     end
     if isfinite(lb) && isfinite(ub)
@@ -175,12 +181,16 @@ function check_moments_and_support(;
     end
     provided_var = var
     var = var ∩ max_var
-    isempty(var) && throw(
-        ArgumentError(
-            "Variance ∩ theoretical variance bounds = ∅.\nProvided variance: $provided_var\nTheoretical variance bounds: $max_var\nMean used for variance bounds: $mean; support: $support",
+    if isempty(var)
+        throw(
+            ArgumentError(
+                "Variance ∩ theoretical variance bounds = ∅.\nProvided variance: $provided_var\nTheoretical variance bounds: $max_var\nMean used for variance bounds: $mean; support: $support",
+            )
         )
-    )
-    isfinite(lo(var)) || throw(ArgumentError("Variance must have a finite lower bound."))
+    end
+    if !isfinite(lo(var))
+        throw(ArgumentError("Variance must have a finite lower bound."))
+    end
 
     # Variance feasibility above guarantees this mean intersection is nonempty.
     if isfinite(lb) && isfinite(ub) && lo(var) > 0
@@ -197,11 +207,13 @@ function _moment_float(x::Integer)
     y == x && return y
     # Preserve integer values instead of silently collapsing nearby endpoints.
     y = BigFloat(x)
-    y == x || throw(
-        ArgumentError(
-            "Integer $x cannot be represented exactly at the current BigFloat precision ($(precision(BigFloat)) bits). Increase it with setprecision for construction and evaluation.",
+    if y != x
+        throw(
+            ArgumentError(
+                "Integer $x cannot be represented exactly at the current BigFloat precision ($(precision(BigFloat)) bits). Increase it with setprecision for construction and evaluation.",
+            )
         )
-    )
+    end
     return y
 end
 
@@ -235,8 +247,9 @@ _moment_big(x::Real) = big(x)
 _moment_big(x::Interval) = Interval(big(x.lb), big(x.ub))
 
 function _moment_wide_bounds(f, z, m, v, a, b)
-    (a isa BigFloat && b isa BigFloat) &&
+    if a isa BigFloat && b isa BigFloat
         throw(ArgumentError("Support width exceeds the range of BigFloat arithmetic."))
+    end
     # Widen intermediates only on overflow, retaining the original result type.
     T = promote_type(typeof.((z, lo(m), hi(m), lo(v), hi(v), a, b))...)
     result = f(_moment_big.((z, m, v, a, b))...)
@@ -310,7 +323,9 @@ Moment constraints must be consistent; see [`check_moments_and_support`](@ref).
 """
 function chebyshev_cdf(x::Real, m::Union{Real, Interval}, v::Union{Real, Interval})
     x, m, v = _moment_float.((x, m, v))
-    isnan(x) && throw(ArgumentError("CDF argument must not be NaN."))
+    if isnan(x)
+        throw(ArgumentError("CDF argument must not be NaN."))
+    end
     x == -Inf && return Interval(0.0, 0.0)
     x == Inf && return Interval(1.0, 1.0)
     if iszero(hi(v))
@@ -352,7 +367,9 @@ These invert [`chebyshev_cdf`](@ref); see that function for the sources and nami
 """
 function chebyshev_quantile(u::Real, m::Union{Real, Interval}, v::Union{Real, Interval})
     u, m, v = _moment_float.((u, m, v))
-    0 <= u <= 1 || throw(ArgumentError("Quantile probability must be in [0, 1]."))
+    if !(0 <= u <= 1)
+        throw(ArgumentError("Quantile probability must be in [0, 1]."))
+    end
     ml, mh, vh = lo(m), hi(m), hi(v)
     iszero(vh) && return Interval(ml, mh)
     iszero(u) && return Interval(-Inf, mh)
@@ -379,7 +396,9 @@ general moment-bounds problem, see
 """
 function markov_cdf(x::Real, m::Union{Real, Interval}, a::Real, b::Real)
     x, m, a, b = _moment_float.((x, m, a, b))
-    isnan(x) && throw(ArgumentError("CDF argument must not be NaN."))
+    if isnan(x)
+        throw(ArgumentError("CDF argument must not be NaN."))
+    end
     x == -Inf && return Interval(0.0, 0.0)
     x >= b && return Interval(1.0, 1.0)
     x < a && return Interval(0.0, 0.0)
@@ -400,7 +419,9 @@ These invert [`markov_cdf`](@ref); see that function for the construction and so
 """
 function markov_quantile(u::Real, m::Union{Real, Interval}, a::Real, b::Real)
     u, m, a, b = _moment_float.((u, m, a, b))
-    0 <= u <= 1 || throw(ArgumentError("Quantile probability must be in [0, 1]."))
+    if !(0 <= u <= 1)
+        throw(ArgumentError("Quantile probability must be in [0, 1]."))
+    end
     ml, mh = lo(m), hi(m)
     if ml == mh == a || ml == mh == b
         return Interval(ml, mh)
@@ -479,7 +500,9 @@ function meanvarminmax_cdf(
     )
     x, m, v, a, b = _moment_float.((x, m, v, a, b))
     (!isfinite(a) || !isfinite(b)) && return cantelli_cdf(x, m, v, a, b)
-    isnan(x) && throw(ArgumentError("CDF argument must not be NaN."))
+    if isnan(x)
+        throw(ArgumentError("CDF argument must not be NaN."))
+    end
     x == -Inf && return Interval(0.0, 0.0)
     x >= b && return Interval(1.0, 1.0)
     x < a && return Interval(0.0, 0.0)
@@ -549,7 +572,9 @@ function meanvarminmax_quantile(
     )
     u, m, v, a, b = _moment_float.((u, m, v, a, b))
     (!isfinite(a) || !isfinite(b)) && return cantelli_quantile(u, m, v, a, b)
-    0 <= u <= 1 || throw(ArgumentError("Quantile probability must be in [0, 1]."))
+    if !(0 <= u <= 1)
+        throw(ArgumentError("Quantile probability must be in [0, 1]."))
+    end
     ml, mh, vl, vh = lo(m), hi(m), lo(v), hi(v)
     iszero(vh) && return Interval(ml, mh)
     if !isfinite((b - a)^2)
@@ -667,7 +692,8 @@ function reverse_quantile(p::MomentProbabilityBox, x::Interval)
     # interval; choose its midpoint when the original probability is not unique.
     lower = max(cdf(p, prevfloat(float(x.lb))).ub, cdf(p, prevfloat(float(x.ub))).lb)
     upper = min(cdf(p, x.lb).ub, cdf(p, x.ub).lb)
-    lower <= upper + 1.0e-6 ||
+    if !(lower <= upper + 1.0e-6)
         throw(ArgumentError("Interval is not a quantile slice of this moment p-box."))
+    end
     return (lower + upper) / 2
 end
