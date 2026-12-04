@@ -22,6 +22,7 @@ acquisition function, until the stopping criterion or the sample budget is reach
 - `normalize::Bool`: Whether inputs/outputs are normalized before fitting the GP. Defaults to `true`.
 - `optimizer::AbstractHyperparameterOptimization`: Hyperparameter optimization method. Defaults to `MaximumLikelihoodEstimation(Optim.LBFGS(), Optim.Options(; iterations = 100, show_trace = false))`.
 - `candidate_sampling::AbstractMonteCarlo`: Sampling method generating the candidate pool, also used for the failure probability estimate. Defaults to `MonteCarlo(100_000)`.
+- `output::Symbol`: Name of the GP output column. Defaults to `:performance`.
 
 # Examples
 ```julia
@@ -52,6 +53,7 @@ struct AdaptiveGaussianProcessMonteCarlo
     learn_noise::Bool
     learn_hyperparameters::Bool
     optimizer::UncertaintyQuantification.AbstractHyperparameterOptimization
+    output::Symbol
 
     function AdaptiveGaussianProcessMonteCarlo(
             n::Integer,
@@ -66,9 +68,10 @@ struct AdaptiveGaussianProcessMonteCarlo
             kernel::Kernel = SqExponentialKernel(),
             normalize::Bool = true,
             optimizer::AbstractHyperparameterOptimization = MaximumLikelihoodEstimation(Optim.LBFGS(), Optim.Options(; iterations = 100, show_trace = false)),
-            candidate_sampling::AbstractMonteCarlo = MonteCarlo(100_000)
+            candidate_sampling::AbstractMonteCarlo = MonteCarlo(100_000),
+            output::Symbol = :performance
         )
         @assert n > 0 "n must be greater than zero"
-        return new(n, initial_design, acquisition_function, stopping, maximum_samples, σ², mean, kernel, normalize, candidate_sampling, learn_noise, learn_hyperparameters, optimizer)
+        return new(n, initial_design, acquisition_function, stopping, maximum_samples, σ², mean, kernel, normalize, candidate_sampling, learn_noise, learn_hyperparameters, optimizer, output)
     end
 end

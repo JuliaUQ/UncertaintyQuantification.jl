@@ -291,13 +291,13 @@ function probability_of_failure(
     end
 
     # add the performance to the model vector
-    models = UQModel[models..., Model(df -> performance(df), :performance)]
+    models = UQModel[models..., Model(df -> performance(df), sim.output)]
 
     adaptive_gp = AdaptiveGaussianProcess(
         inputs,
         models,
         sim.initial_design,
-        :performance,
+        sim.output,
         sim.acquisition_function;
         candidate_sampling = sim.candidate_sampling,
         mean = sim.mean,
@@ -315,7 +315,7 @@ function probability_of_failure(
 
     pf, std, samples = probability_of_failure(
         adaptive_gp,
-        df -> df.performance_mean,
+        df -> df[!, Symbol(string(sim.output, "_mean"))],
         inputs,
         mc
     )
