@@ -298,10 +298,6 @@ minimum(p::MomentProbabilityBox) = iszero(var(p).ub) ? mean(p).lb : p.support.lb
 maximum(p::MomentProbabilityBox) = iszero(var(p).ub) ? mean(p).ub : p.support.ub
 insupport(p::MomentProbabilityBox, x::Real) = minimum(p) <= x <= maximum(p)
 
-function bounds(::MomentProbabilityBox)
-    throw(ArgumentError("Moment p-boxes have no distribution parameters for DoubleLoop; use RandomSlicing."))
-end
-
 """
     chebyshev_cdf(x, mean, var)
 

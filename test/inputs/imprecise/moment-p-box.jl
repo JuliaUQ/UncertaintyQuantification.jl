@@ -677,8 +677,6 @@ end
     @test all(x -> x isa Interval, sns.x)
     to_standard_normal_space!(rv, sns)
     @test sns.x ≈ original
-    @test_throws ArgumentError UncertaintyQuantification.bounds(rv)
-    @test_throws ArgumentError UncertaintyQuantification.map_to_precise_inputs(Float64[], [rv])
 
     jd = JointDistribution(GaussianCopula([1.0 0.0; 0.0 1.0]), [rv, RandomVariable(Normal(), :z)])
     @test isimprecise(jd)
@@ -690,7 +688,11 @@ end
 
     Random.seed!(273)
     model = Model(df -> df.x, :y)
-    @test_throws ArgumentError probability_of_failure(model, df -> df.y .- 0.5, [rv], DoubleLoop(MonteCarlo(10)))
+    for inputs in (rv, [rv], jd, [jd], [RandomVariable(Normal(), :z), rv], [IntervalVariable(0, 1, :w), jd])
+        @test_throws AssertionError("Moment p-boxes have no distribution parameters for DoubleLoop; use RandomSlicing.") probability_of_failure(
+            model, df -> df.y .- 0.5, inputs, DoubleLoop(MonteCarlo(10)),
+        )
+    end
     pf, _, _ = probability_of_failure(model, df -> df.y .- 0.5, [rv], RandomSlicing(MonteCarlo(2000)))
     @test pf.lb ≈ 0.2 atol = 0.04
     @test pf.ub ≈ 0.8 atol = 0.04

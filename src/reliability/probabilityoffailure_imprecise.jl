@@ -69,6 +69,7 @@ end
 Perform an **imprecise reliability analysis** using the *double loop* Monte Carlo method.
 
 The inputs must include at least one imprecise variable.
+Moment p-boxes, including joint-distribution marginals, require [`RandomSlicing`](@ref).
 
 # Returns
 - **`pf_bounds`**: An [`Interval`](@ref) giving the lower and upper bounds on the probability of failure.  
@@ -87,6 +88,7 @@ function probability_of_failure(
     )
     inputs, models = wrap.([inputs, models])
     @assert isimprecise(inputs, models)
+    @assert !isdistributionfree(inputs) "Moment p-boxes have no distribution parameters for DoubleLoop; use RandomSlicing."
 
     imprecise_inputs = filter(x -> isimprecise(x), inputs)
     precise_inputs = filter(x -> !isimprecise(x), inputs)
