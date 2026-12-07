@@ -5,15 +5,15 @@ using LinearAlgebra
 
 μ = [0.0, 0.0, 250.0, 400.0]
 
-σ1, σ2, σ3, σ4 = sqrt(16.0), sqrt(4.0), sqrt(4e4), sqrt(9e4)
+σ1, σ2, σ3, σ4 = sqrt(16.0), sqrt(4.0), sqrt(4.0e4), sqrt(9.0e4)
 σ12, σ21 = 2.4, 2.4
 σ34, σ43 = -1.8e4, -1.8e4
 
 Σ = [
     16.0    2.4     0.0     0.0;
     2.4     4.0     0.0     0.0;
-    0.0     0.0     4e4     -1.8e4;
-    0.0     0.0     -1.8e4  9e4
+    0.0     0.0     4.0e4     -1.8e4;
+    0.0     0.0     -1.8e4  9.0e4
 ]
 
 # Marginals
@@ -21,7 +21,7 @@ marginals = RandomVariable[
     RandomVariable(Normal(μ[1], σ1), :x1),
     RandomVariable(Normal(μ[2], σ2), :x2),
     RandomVariable(Normal(μ[3], σ3), :x3),
-    RandomVariable(Normal(μ[4], σ4), :x4)
+    RandomVariable(Normal(μ[4], σ4), :x4),
 ]
 
 # Correlation matrix for Gaussian copula
@@ -29,7 +29,7 @@ Dvec = sqrt.(diag(Σ))
 R = Σ ./ (Dvec * Dvec')
 
 inputs = [
-    JointDistribution(GaussianCopula(R), marginals)
+    JointDistribution(GaussianCopula(R), marginals),
 ]
 
 model = Model(df -> df.x1 .* df.x3 .+ df.x2 .* df.x4, :y)
@@ -40,7 +40,7 @@ evaluate!(model, model_samples)
 
 # Analytical values
 μ3, μ4 = μ[3], μ[4]
-σ2_1, σ2_2, σ2_3, σ2_4 = 16.0, 4.0, 4e4, 9e4
+σ2_1, σ2_2, σ2_3, σ2_4 = 16.0, 4.0, 4.0e4, 9.0e4
 σ12, σ34 = 2.4, -1.8e4
 ρ12 = σ12 / (σ1 * σ2)
 ρ34 = σ34 / (σ3 * σ4)
@@ -60,9 +60,8 @@ S4_analytical = 0.0
 ST4_analytical = σ2_2 * σ2_4 * (1 - ρ34^2) / D
 
 
-
 try
-    indices = kucherenkoindices(model_samples, :y; min_bin_sample_multi_dims=5)
+    indices = kucherenkoindices(model_samples, :y; min_bin_sample_multi_dims = 5)
     println("Sample-based Kucherenko Indices calculation using bins:")
     println(indices)
 
@@ -83,8 +82,8 @@ catch e
     rethrow(e)
 end
 
-try 
-    indices = kucherenkoindices([model], inputs, [:y], sim) 
+try
+    indices = kucherenkoindices([model], inputs, [:y], sim)
     println("Standard Kucherenko Indices calculation:")
     println(indices)
 

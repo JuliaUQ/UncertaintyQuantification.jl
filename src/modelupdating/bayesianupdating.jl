@@ -18,12 +18,12 @@ struct SingleComponentMetropolisHastings <: AbstractBayesianMethod
     islog::Bool
 
     function SingleComponentMetropolisHastings(
-        proposal::Union{UnivariateDistribution,Vector{<:UnivariateDistribution}},
-        x0::NamedTuple,
-        n::Int,
-        burnin::Int,
-        islog::Bool=true,
-    )
+            proposal::Union{UnivariateDistribution, Vector{<:UnivariateDistribution}},
+            x0::NamedTuple,
+            n::Int,
+            burnin::Int,
+            islog::Bool = true,
+        )
         if n <= 0
             error("Number of samples `n` must be positive")
         end
@@ -66,11 +66,11 @@ If a model evaluation is required to evaluate the likelihood, a vector of `UQMod
 
 """
 function bayesianupdating(
-    prior::Function,
-    likelihood::Function,
-    models::Vector{<:UQModel},
-    mh::SingleComponentMetropolisHastings,
-)
+        prior::Function,
+        likelihood::Function,
+        models::Vector{<:UQModel},
+        mh::SingleComponentMetropolisHastings,
+    )
     number_of_dimensions = length(mh.x0)
 
     samples = DataFrame(collect(mh.x0)', collect(keys(mh.x0)))
@@ -123,30 +123,30 @@ function bayesianupdating(
 end
 
 function bayesianupdating(
-    prior::Function,
-    likelihood::Function,
-    models::UQModel,
-    mh::SingleComponentMetropolisHastings,
-)
+        prior::Function,
+        likelihood::Function,
+        models::UQModel,
+        mh::SingleComponentMetropolisHastings,
+    )
     return bayesianupdating(prior, likelihood, wrap(models), mh)
 end
 
 function bayesianupdating(
-    prior::Function, likelihood::Function, mh::SingleComponentMetropolisHastings
-)
+        prior::Function, likelihood::Function, mh::SingleComponentMetropolisHastings
+    )
     return bayesianupdating(prior, likelihood, UQModel[], mh)
 end
 
 """
     TransitionalMarkovChainMonteCarlo(prior, n, burnin, β, islog)
 
-    Passed to [`bayesianupdating`](@ref) to run thetransitional Markov chain Monte Carlo algorithm  with [`RandomVariable'](@ref) vector `prior`. At each transitional level, one sample will be generated from `n` independent Markov chains after `burnin` steps have been discarded. The flag `islog` specifies whether the prior and likelihood functions passed to the  [`bayesianupdating`](@ref) method are already  given as logarithms.
+    Passed to [`bayesianupdating`](@ref) to run thetransitional Markov chain Monte Carlo algorithm  with [`RandomVariable`](@ref) vector `prior`. At each transitional level, one sample will be generated from `n` independent Markov chains after `burnin` steps have been discarded. The flag `islog` specifies whether the prior and likelihood functions passed to the  [`bayesianupdating`](@ref) method are already  given as logarithms.
 
 Alternative constructors
 
 ```julia
     TransitionalMarkovChainMonteCarlo(prior, n, burnin, β)  # `islog` = true
-     TransitionalMarkovChainMonteCarlo(prior, n, burnin)    # `β` = 0.2,  `islog` = true
+TransitionalMarkovChainMonteCarlo(prior, n, burnin)    # `β` = 0.2,  `islog` = true
 ```
 
 # References
@@ -162,12 +162,12 @@ struct TransitionalMarkovChainMonteCarlo <: AbstractBayesianMethod # Transitiona
     islog::Bool
 
     function TransitionalMarkovChainMonteCarlo(
-        prior::Vector{<:RandomVariable{<:UnivariateDistribution}},
-        n::Int,
-        burnin::Int,
-        β::Real=0.2,
-        islog::Bool=true,
-    )
+            prior::Vector{<:RandomVariable{<:UnivariateDistribution}},
+            n::Int,
+            burnin::Int,
+            β::Real = 0.2,
+            islog::Bool = true,
+        )
         if n <= 0
             error("Number of samples `n` must be positive")
         end
@@ -178,14 +178,15 @@ end
 
 # TMCMC implementation
 function bayesianupdating(
-    prior::Function,
-    likelihood::Function,
-    models::Vector{<:UQModel},
-    tmcmc::TransitionalMarkovChainMonteCarlo,
-)
+        prior::Function,
+        likelihood::Function,
+        models::Vector{<:UQModel},
+        tmcmc::TransitionalMarkovChainMonteCarlo,
+    )
     covariance_method = LinearShrinkage(DiagonalUnitVariance(), :lw)
 
     rv_names = names(tmcmc.prior)
+    n_rv = length(rv_names)
 
     j = 0 # iteration
     βⱼ = 0.0 # tempering
@@ -213,11 +214,14 @@ function bayesianupdating(
 
         weights = FrequencyWeights(wⱼ ./ sum(wⱼ))
 
-        idx = StatsBase.sample(collect(1:(tmcmc.n)), weights, tmcmc.n; replace=true)
+        idx = StatsBase.sample(collect(1:(tmcmc.n)), weights, tmcmc.n; replace = true)
 
         θⱼ⁺ = θⱼ[idx, :]
 
         Σⱼ = tmcmc.β^2 * cov(covariance_method, Matrix(θⱼ⁺[:, rv_names]))
+
+        # creating zero-means MvNormal, since cov stays constant along MCMC chains
+        mv_normal = MvNormal(zeros(n_rv), Σⱼ)
 
         # Run inner MH algorithm
 
@@ -234,20 +238,19 @@ function bayesianupdating(
         for i in 2:(tmcmc.burnin + 2)
             next = copy(chain[i - 1])
 
-            for (j, x) in enumerate(eachrow(next[:, rv_names]))
-                next[j, rv_names] = rand(MvNormal(collect(x), Σⱼ))
-            end
+            next[:, rv_names] = Matrix(next[:, rv_names]) .+ transpose(rand(mv_normal, tmcmc.n))
 
             # safeguard for Inf in the prior
-            # !TODO: Find a cleaner way to do this
             idx_inf = findall(isinf, prior(next))
 
             while !isempty(idx_inf)
-                for (j, x) in zip(idx_inf, (eachrow(chain[i - 1][idx_inf, rv_names])))
-                    next[j, rv_names] = rand(MvNormal(collect(x), Σⱼ))
-                end
+                current_means = Matrix(chain[i - 1][idx_inf, rv_names])
 
-                idx_inf = findall(isinf, prior(next))
+                next[idx_inf, rv_names] = current_means .+ transpose(rand(mv_normal, length(idx_inf)))
+
+                # only re-checking idx_inf candidates
+                still_inf = isinf.(prior(next[idx_inf, rv_names]))
+                idx_inf = idx_inf[still_inf]
             end
 
             if !isempty(models)
@@ -278,16 +281,16 @@ function bayesianupdating(
 end
 
 function bayesianupdating(
-    likelihood::Function,
-    models::Vector{<:UQModel},
-    tmcmc::TransitionalMarkovChainMonteCarlo,
-)
+        likelihood::Function,
+        models::Vector{<:UQModel},
+        tmcmc::TransitionalMarkovChainMonteCarlo,
+    )
     prior = if tmcmc.islog
         df -> vec(
-            sum(hcat(map(rv -> logpdf.(rv.dist, df[:, rv.name]), tmcmc.prior)...); dims=2),
+            sum(hcat(map(rv -> logpdf.(rv.dist, df[:, rv.name]), tmcmc.prior)...); dims = 2),
         )
     else
-        df -> vec(prod(hcat(map(rv -> pdf.(rv.dist, df[:, rv.name]), tmcmc.prior)...); dims=2))
+        df -> vec(prod(hcat(map(rv -> pdf.(rv.dist, df[:, rv.name]), tmcmc.prior)...); dims = 2))
     end
 
     return bayesianupdating(prior, likelihood, models, tmcmc)
@@ -298,8 +301,8 @@ function bayesianupdating(likelihood::Function, tmcmc::TransitionalMarkovChainMo
 end
 
 function bayesianupdating(
-    prior::Function, likelihood::Function, tmcmc::TransitionalMarkovChainMonteCarlo
-)
+        prior::Function, likelihood::Function, tmcmc::TransitionalMarkovChainMonteCarlo
+    )
     return bayesianupdating(prior, likelihood, UQModel[], tmcmc)
 end
 
@@ -310,7 +313,7 @@ function _beta_and_weights(β::Real, L::AbstractVector{<:Real})
 
     local x, w # Declare variables so they are visible outside the loop
 
-    while (high - low) / middle(low, high) > 1e-6 && high > eps()
+    while (high - low) / middle(low, high) > 1.0e-6 && high > eps()
         x = middle(low, high)
         w = exp.((x - β) .* L)
 

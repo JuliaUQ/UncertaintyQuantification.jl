@@ -7,21 +7,21 @@ Defines a random variable, with a univariate distribution from Distributions.jl 
 
 ```jldoctest
 julia> RandomVariable(Normal(), :x)
-RandomVariable{Normal{Float64}}(Normal{Float64}(μ=0.0, σ=1.0), :x)
+RandomVariable{Normal{Float64}}(Normal(0.0, 1.0), :x)
 
 julia> RandomVariable(Exponential(1), :x)
-RandomVariable{Exponential{Float64}}(Exponential{Float64}(θ=1.0), :x)
+RandomVariable{Exponential{Float64}}(Exponential(1.0), :x)
 ```
 """
-struct RandomVariable{T<:Union{UnivariateDistribution,ProbabilityBox}} <: RandomUQInput
+struct RandomVariable{T <: Union{UnivariateDistribution, AbstractProbabilityBox}} <: RandomUQInput
     dist::T
     name::Symbol
 end
 
 # promote precise rvs to common supertype
 function Base.promote_rule(
-    ::Type{RandomVariable{T1}}, ::Type{RandomVariable{T2}}
-) where {T1<:UnivariateDistribution,T2<:UnivariateDistribution}
+        ::Type{RandomVariable{T1}}, ::Type{RandomVariable{T2}}
+    ) where {T1 <: UnivariateDistribution, T2 <: UnivariateDistribution}
     if T1 == T2
         return RandomVariable{T1}
     else
@@ -38,7 +38,7 @@ Generates n samples from a random variable. Returns a DataFrame.
 
 See also: [`RandomVariable`](@ref)
 """
-function sample(rv::RandomVariable, n::Integer=1)
+function sample(rv::RandomVariable, n::Integer = 1)
     return DataFrame(rv.name => rand(rv.dist, n))
 end
 

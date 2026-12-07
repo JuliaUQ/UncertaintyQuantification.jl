@@ -5,7 +5,7 @@ Generates n correlated samples from a collection of inputs. Returns a DataFrame
 
 See also: [`RandomVariable`](@ref), [`Parameter`](@ref)
 """
-function sample(inputs::Vector{<:UQInput}, n::Integer=1)
+function sample(inputs::Vector{<:UQInput}, n::Integer = 1)
     return mapreduce(i -> sample(i, n), hcat, inputs)
 end
 
@@ -37,8 +37,10 @@ function names(inputs::Vector{<:UQInput})
     return _names
 end
 
+names(input::UQInput) = only(names([input])) # need this to get the name of a single input in gps
+
 function count_rvs(inputs::Vector{<:UQInput})
-    random_inputs = filter(i -> isa(i, RandomUQInput) || isa(i, ProbabilityBox), inputs)
+    random_inputs = filter(i -> isa(i, RandomUQInput) || isa(i, AbstractProbabilityBox), inputs)
     return mapreduce(dimensions, +, random_inputs)
 end
 
@@ -57,4 +59,4 @@ function sns_zero_point(inputs::AbstractVector{<:UQInput})
     return sns
 end
 
-Base.broadcastable(i::T) where {T<:UQInput} = Ref(i)
+Base.broadcastable(i::T) where {T <: UQInput} = Ref(i)

@@ -1,14 +1,15 @@
-const _sobol_table_types = [Symbol[], Float64[], Float64[], Float64[], Float64[]]
+const _sobol_table_types = [Symbol[], Float64[], Float64[], Float64[], Float64[], Float64[]]
 const _sobol_table_header = [
-    "Variables", "FirstOrder", "FirstOrderStdError", "TotalEffect", "TotalEffectStdError"
+    "Variables", "FirstOrder", "FirstOrderStdError", "TotalEffect", "TotalEffectStdError", "OutputVariance",
 ]
 
 function sobolindices(
-    models::Vector{<:UQModel},
-    inputs::Vector{<:UQInput},
-    outputs::Vector{Symbol},
-    sim::AbstractMonteCarlo,
-)
+        models::Vector{<:UQModel},
+        inputs::Vector{<:UQInput},
+        outputs::Vector{Symbol},
+        sim::AbstractMonteCarlo;
+        return_samples::Bool = false
+    )
     sim_double_samples = double_samples(sim)
 
     samples = sample(inputs, sim_double_samples)
@@ -17,25 +18,37 @@ function sobolindices(
     random_names = names(filter(i -> isa(i, RandomUQInput), inputs))
 
     evaluate!(models, samples)
-    indices = Dict([
-        (name, DataFrame(_sobol_table_types, _sobol_table_header)) for name in outputs
-    ])
+    indices = Dict(
+        [
+            (name, DataFrame(_sobol_table_types, _sobol_table_header)) for name in outputs
+        ]
+    )
 
     A = samples[1:(sim.n), :]
     B = samples[(sim.n + 1):end, :]
 
+    samples = (
+        A = A,
+        B = B,
+        AB = Dict{Symbol, DataFrame}(),
+    )
+
     fA = Matrix(A[:, outputs])
     fB = Matrix(B[:, outputs])
-    fA = fA .- mean(fA; dims=1)
-    fB = fB .- mean(fB; dims=1)
+    fA = fA .- mean(fA; dims = 1)
+    fB = fB .- mean(fB; dims = 1)
 
-    VY = var([fA; fB]; dims=1)
+    VY = var([fA; fB]; dims = 1)
 
     for name in random_names
         ABi = select(A, Not(name))
         ABi[:, name] = B[:, name]
 
         evaluate!(models, ABi)
+
+        if return_samples
+            samples.AB[name] = copy(ABi)
+        end
 
         for (j, qty) in enumerate(outputs)
             ABi[:, qty] .-= mean(ABi[:, qty])
@@ -52,62 +65,70 @@ function sobolindices(
             Sₜ = total_effect(ABi[:, qty])
             σSₜ = stderror(bs)[1]
 
-            push!(indices[qty], [name, Sᵢ, σSᵢ, Sₜ, σSₜ])
+            push!(indices[qty], [name, Sᵢ, σSᵢ, Sₜ, σSₜ, VY[j]])
         end
     end
-    return length(outputs) > 1 ? indices : indices[outputs[1]]
+    all_indices = length(outputs) > 1 ? indices : indices[outputs[1]]
+    if return_samples
+        return all_indices, samples
+    else
+        return all_indices
+    end
 end
 
 function sobolindices(pce::PolynomialChaosExpansion)
     random_names = names(pce.inputs)
     indices = DataFrame()
     indices.Variables = random_names
+    indices.OutputVariance .= var(pce)
     indices.FirstOrder =
         [
-            sum(pce.y[findall(α -> α[i] != 0 && sum(α) == α[i], pce.Ψ.α)] .^ 2) for
+        sum(pce.y[findall(α -> α[i] != 0 && sum(α) == α[i], pce.Ψ.α)] .^ 2) for
             i in 1:length(random_names)
-        ] ./ var(pce)
+    ] ./ var(pce)
     indices.TotalEffect =
         [
-            sum(pce.y[findall(α -> α[i] != 0, pce.Ψ.α)] .^ 2) for
+        sum(pce.y[findall(α -> α[i] != 0, pce.Ψ.α)] .^ 2) for
             i in 1:length(random_names)
-        ] ./ var(pce)
+    ] ./ var(pce)
 
     return indices
 end
 
 function sobolindices(
-    models::Vector{<:UQModel},
-    inputs::UQInput,
-    outputs::Vector{Symbol},
-    sim::AbstractMonteCarlo,
-)
-    return sobolindices(models, [inputs], outputs, sim)
+        models::Vector{<:UQModel},
+        inputs::UQInput,
+        outputs::Vector{Symbol},
+        sim::AbstractMonteCarlo;
+        return_samples::Bool = false
+    )
+    return sobolindices(models, [inputs], outputs, sim; return_samples)
 end
 
 function sobolindices(
-    models::Vector{<:UQModel},
-    inputs::Vector{<:UQInput},
-    outputs::Symbol,
-    sim::AbstractMonteCarlo,
-)
-    return sobolindices(models, inputs, [outputs], sim)
+        models::Vector{<:UQModel},
+        inputs::Vector{<:UQInput},
+        outputs::Symbol,
+        sim::AbstractMonteCarlo;
+        return_samples::Bool = false
+    )
+    return sobolindices(models, inputs, [outputs], sim; return_samples)
 end
 
 function sobolindices(
-    models::UQModel, inputs::Vector{<:UQInput}, outputs::Symbol, sim::AbstractMonteCarlo
-)
-    return sobolindices([models], inputs, [outputs], sim)
+        models::UQModel, inputs::Vector{<:UQInput}, outputs::Symbol, sim::AbstractMonteCarlo; return_samples::Bool = false
+    )
+    return sobolindices([models], inputs, [outputs], sim; return_samples)
 end
 
 function sobolindices(
-    models::Vector{<:UQModel}, inputs::UQInput, outputs::Symbol, sim::AbstractMonteCarlo
-)
-    return sobolindices(models, [inputs], [outputs], sim)
+        models::Vector{<:UQModel}, inputs::UQInput, outputs::Symbol, sim::AbstractMonteCarlo; return_samples::Bool = false
+    )
+    return sobolindices(models, [inputs], [outputs], sim; return_samples)
 end
 
 function sobolindices(
-    models::UQModel, inputs::UQInput, outputs::Symbol, sim::AbstractMonteCarlo
-)
-    return sobolindices([models], [inputs], [outputs], sim)
+        models::UQModel, inputs::UQInput, outputs::Symbol, sim::AbstractMonteCarlo; return_samples::Bool = false
+    )
+    return sobolindices([models], [inputs], [outputs], sim; return_samples)
 end

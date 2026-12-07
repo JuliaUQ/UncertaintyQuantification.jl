@@ -11,13 +11,15 @@ pf, σ, samples = probability_of_failure(model, performance, inputs, sim)
 ```
 """
 function probability_of_failure(
-    models::Union{Vector{<:UQModel},UQModel},
-    performance::Function,
-    inputs::Union{Vector{<:UQInput},UQInput},
-    sim::AbstractMonteCarlo,
-)
-    if isimprecise(inputs)
-        error("You must use DoubleLoop or RandomSlicing with imprecise inputs.")
+        models::Union{Vector{<:UQModel}, UQModel},
+        performance::Function,
+        inputs::Union{Vector{<:UQInput}, UQInput},
+        sim::AbstractMonteCarlo,
+    )
+    inputs, models = wrap.([inputs, models])
+
+    if isimprecise(inputs, models)
+        error("You must use DoubleLoop or RandomSlicing with imprecise inputs or models.")
     end
 
     samples = sample(inputs, sim)
@@ -32,13 +34,15 @@ function probability_of_failure(
 end
 
 function probability_of_failure(
-    models::Union{Vector{<:UQModel},UQModel},
-    performance::Function,
-    inputs::Union{Vector{<:UQInput},UQInput},
-    sim::LineSampling,
-)
-    if isimprecise(inputs)
-        error("You must use DoubleLoop or RandomSlicing with imprecise inputs.")
+        models::Union{Vector{<:UQModel}, UQModel},
+        performance::Function,
+        inputs::Union{Vector{<:UQInput}, UQInput},
+        sim::LineSampling,
+    )
+    inputs, models = wrap.([inputs, models])
+
+    if isimprecise(inputs, models)
+        error("You must use DoubleLoop or RandomSlicing with imprecise inputs or models.")
     end
 
     if isempty(sim.direction)
@@ -70,13 +74,15 @@ function probability_of_failure(
 end
 
 function probability_of_failure(
-    models::Union{Vector{<:UQModel},UQModel},
-    performance::Function,
-    inputs::Union{Vector{<:UQInput},UQInput},
-    sim::AdvancedLineSampling,
-)
-    if isimprecise(inputs)
-        error("You must use DoubleLoop or RandomSlicing with imprecise inputs.")
+        models::Union{Vector{<:UQModel}, UQModel},
+        performance::Function,
+        inputs::Union{Vector{<:UQInput}, UQInput},
+        sim::AdvancedLineSampling,
+    )
+    inputs, models = wrap.([inputs, models])
+
+    if isimprecise(inputs, models)
+        error("You must use DoubleLoop or RandomSlicing with imprecise inputs or models.")
     end
 
     if isempty(sim.direction)
@@ -169,7 +175,7 @@ function probability_of_failure(
         end
 
         # Check if distance is smaller than previous distance
-        if β[i] + 1e-6 < β⁺
+        if β[i] + 1.0e-6 < β⁺
             # Update β
             β⁺ = βᵢ
 
@@ -197,13 +203,15 @@ function probability_of_failure(
 end
 
 function probability_of_failure(
-    models::Union{Vector{<:UQModel},UQModel},
-    performance::Function,
-    inputs::Union{Vector{<:UQInput},UQInput},
-    sim::ImportanceSampling,
-)
-    if isimprecise(inputs)
-        error("You must use DoubleLoop or RandomSlicing with imprecise inputs.")
+        models::Union{Vector{<:UQModel}, UQModel},
+        performance::Function,
+        inputs::Union{Vector{<:UQInput}, UQInput},
+        sim::ImportanceSampling,
+    )
+    inputs, models = wrap.([inputs, models])
+
+    if isimprecise(inputs, models)
+        error("You must use DoubleLoop or RandomSlicing with imprecise inputs or models.")
     end
 
     if isempty(sim.dp) || isempty(sim.α)
@@ -226,13 +234,15 @@ function probability_of_failure(
 end
 
 function probability_of_failure(
-    models::Union{Vector{<:UQModel},UQModel},
-    performance::Function,
-    inputs::Union{Vector{<:UQInput},UQInput},
-    sim::RadialBasedImportanceSampling,
-)
-    if isimprecise(inputs)
-        error("You must use DoubleLoop or RandomSlicing with imprecise inputs.")
+        models::Union{Vector{<:UQModel}, UQModel},
+        performance::Function,
+        inputs::Union{Vector{<:UQInput}, UQInput},
+        sim::RadialBasedImportanceSampling,
+    )
+    inputs, models = wrap.([inputs, models])
+
+    if isimprecise(inputs, models)
+        error("You must use DoubleLoop or RandomSlicing with imprecise inputs or models.")
     end
 
     if iszero(sim.β)
@@ -257,9 +267,65 @@ function probability_of_failure(
     return pf, cov * pf, samples
 end
 
+"""
+    probability_of_failure(models::Union{Vector{<:UQModel},UQModel},performance::Function),inputs::Union{Vector{<:UQInput},UQInput},sim::AdaptiveGaussianProcessMonteCarlo)
+
+Perform a reliability analysis with an adaptive Gaussian process Monte Carlo simulation.
+Returns the estimated probability of failure `pf`, the standard deviation `σ`, the `DataFrame` containing the evaluated `samples`, and the fitted `AdaptiveGaussianProcess`.
+
+## Examples
+```
+pf, σ, samples, adaptive_gp = probability_of_failure(model, performance, inputs, sim)
+```
+"""
+function probability_of_failure(
+        models::Union{Vector{<:UQModel}, UQModel},
+        performance::Function,
+        inputs::Union{Vector{<:UQInput}, UQInput},
+        sim::AdaptiveGaussianProcessMonteCarlo,
+    )
+    inputs, models = wrap.([inputs, models])
+
+    if isimprecise(inputs, models)
+        error("You must use DoubleLoop or RandomSlicing with imprecise inputs or models.")
+    end
+
+    # add the performance to the model vector
+    models = UQModel[models..., Model(df -> performance(df), sim.output)]
+
+    adaptive_gp = AdaptiveGaussianProcess(
+        inputs,
+        models,
+        sim.initial_design,
+        sim.output,
+        sim.acquisition_function;
+        candidate_sampling = sim.candidate_sampling,
+        mean = sim.mean,
+        kernel = sim.kernel,
+        normalize = sim.normalize,
+        optimizer = sim.optimizer,
+        σ² = sim.σ²,
+        learn_noise = sim.learn_noise,
+        learn_hyperparameters = sim.learn_hyperparameters
+    )
+
+    refine!(adaptive_gp, sim.stopping, sim.maximum_samples - sim.initial_design.n)
+
+    mc = MonteCarlo(sim.n)
+
+    pf, std, samples = probability_of_failure(
+        adaptive_gp,
+        df -> df[!, Symbol(string(sim.output, "_mean"))],
+        inputs,
+        mc
+    )
+
+    return pf, std, samples, adaptive_gp
+end
+
 # Allow to calculate the pf using only a performance function but no model
 function probability_of_failure(
-    performance::Function, inputs::Union{Vector{<:UQInput},UQInput}, sim::Any
-)
+        performance::Function, inputs::Union{Vector{<:UQInput}, UQInput}, sim::Any
+    )
     return probability_of_failure(UQModel[], performance, wrap(inputs), sim)
 end

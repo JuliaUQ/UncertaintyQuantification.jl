@@ -2,7 +2,7 @@
 
 Kernel density estimation (KDE) is a non-parametric method to estimate the probability density function of a random variable through *kernel smoothing* [silvermanDensityEstimationStatistics1986](@cite).
 
-The kernel density estimate ``\hat{f}_h`` of a univariate density `f` based on a random sample ``X_1,\ldots,X_n`` is defined as
+The kernel density estimate ``\hat{f}_h`` of a univariate density ``f`` based on a random sample ``X_1,\ldots,X_n`` is defined as
 
 ```math
 \hat{f}_h(x) = n^{-1} \sum_{i=1}^n h^{-1} K \left\{\frac{x-X_i}{h}\right\},
@@ -51,5 +51,5 @@ Next, we plot the normalized histogram of the data and the resulting PDF.
 For large datasets the numerical demand required can be prohibitive. To still estimate a density we can use linear binning [jonesErrorsInvolvedComputing1983](@cite) by passing the `nbins` keyword. This will discretize the data on a linear grid. For each data point, weights are assigned proportionally to the distance to the two bordering grid points. Note, that grid points with a weight of zero are discarded.
 
 ```julia
-d = EmpiricalDistribution(x; nbins=1000)
+d = EmpiricalDistribution(x; nbins = 1000)
 ```

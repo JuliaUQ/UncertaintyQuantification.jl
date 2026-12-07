@@ -15,4 +15,6 @@ RadialBasedImportanceSampling
 SubSetSimulation
 SubSetInfinity
 SubSetInfinityAdaptive
+QuasiMonteCarloSampling
+AdaptiveGaussianProcessMonteCarlo
 ```

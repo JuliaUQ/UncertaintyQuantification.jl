@@ -11,6 +11,10 @@ or a multivariate distribution and a vector of variable names.
 	- The copula's dimension must match the length of `m`.
 	- `m` must be a vector of `RandomVariable`.
 
+- JointDistribution(m::Vector{RandomVariable}):
+    - Use an independent copula to combine the marginal distributions in `m` into a joint distribution.
+    - `m` must be a vector of `RandomVariable`.
+
 - JointDistribution(d::MultivariateDistribution, m::Vector{Symbol}):
 	- Use a multivariate distribution `d` with named components specified by `m`.
 	- The distribution's dimension (number of variables) must match the length of `m`.
@@ -20,22 +24,22 @@ or a multivariate distribution and a vector of variable names.
 
 ```jldoctest
 julia> JointDistribution(GaussianCopula([1.0 0.71; 0.71 1.0]), [RandomVariable(Normal(), :x), RandomVariable(Uniform(), :y)])
-JointDistribution{GaussianCopula{2, Matrix{Float64}}, RandomVariable}(GaussianCopula{2, Matrix{Float64}}(Σ = [1.0 0.71; 0.71 1.0])), RandomVariable{<:UnivariateDistribution}[RandomVariable{Normal{Float64}}(Normal{Float64}(μ=0.0, σ=1.0), :x), RandomVariable{Uniform{Float64}}(Uniform{Float64}(a=0.0, b=1.0), :y)])
+JointDistribution{GaussianCopula{2, Matrix{Float64}}, RandomVariable}(GaussianCopula{2, Matrix{Float64}}(Σ = [1.0 0.71; 0.71 1.0])), RandomVariable{<:UnivariateDistribution}[RandomVariable{Normal{Float64}}(Normal(0.0, 1.0), :x), RandomVariable{Uniform{Float64}}(Uniform(0.0, 1.0), :y)])
+```
+
+```jldoctest
+julia> JointDistribution([RandomVariable(Normal(), :x), RandomVariable(Uniform(), :y)])
+JointDistribution{IndependentCopula{2}, RandomVariable}(IndependentCopula(), RandomVariable{<:UnivariateDistribution}[RandomVariable{Normal{Float64}}(Normal(0.0, 1.0), :x), RandomVariable{Uniform{Float64}}(Uniform(0.0, 1.0), :y)])
 ```
 
 ```jldoctest
 julia> JointDistribution(MultivariateNormal([1.0 0.71; 0.71 1.0]), [:x, :y])
-JointDistribution{MultivariateDistribution, Symbol}(ZeroMeanFullNormal(
-dim: 2
-μ: Zeros(2)
-Σ: [1.0 0.71; 0.71 1.0]
-)
-, [:x, :y])
+JointDistribution{MultivariateDistribution, Symbol}(MvNormal(Zeros(2), [1.0 0.71; 0.71 1.0]), [:x, :y])
 ```
 """
 struct JointDistribution{
-    D<:Union{<:Copulas.Copula,MultivariateDistribution},M<:Union{RandomVariable,Symbol}
-} <: RandomUQInput
+        D <: Union{<:Copulas.Copula, MultivariateDistribution}, M <: Union{RandomVariable, Symbol},
+    } <: RandomUQInput
     d::D
     m::Vector{<:M}
 
@@ -47,7 +51,12 @@ struct JointDistribution{
         if unique(names(m)) != names(m)
             throw(ArgumentError("Marginal names must be unique."))
         end
-        return new{typeof(c),RandomVariable}(c, m)
+        return new{typeof(c), RandomVariable}(c, m)
+    end
+
+    # Copula + RandomVariable from Vector{<:RandomVariable}
+    function JointDistribution(m::Vector{<:RandomVariable})
+        return JointDistribution(IndependentCopula(length(m)), m)
     end
 
     # MultivariateDistribution + Symbol
@@ -58,11 +67,11 @@ struct JointDistribution{
         if unique(m) != m
             throw(ArgumentError("Marginal names must be unique."))
         end
-        return new{MultivariateDistribution,Symbol}(d, m)
+        return new{MultivariateDistribution, Symbol}(d, m)
     end
 end
 
-function sample(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, n::Integer=1)
+function sample(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, n::Integer = 1)
     u = rand(jd.d, n)
     # ensure that u is a Matrix
     if n == 1
@@ -78,14 +87,14 @@ function sample(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, n::Int
     return samples
 end
 
-function sample(jd::JointDistribution{<:MultivariateDistribution,<:Symbol}, n::Integer=1)
+function sample(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}, n::Integer = 1)
     return DataFrame(permutedims(rand(jd.d, n)), jd.m)
 end
 
-function condition(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, existing_sample::DataFrameRow)
+function condition(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, existing_sample::DataFrameRow)
     dists, rv_names = ([rv.dist for rv in jd.m], [rv.name for rv in jd.m])
 
-    if any(x -> x isa ProbabilityBox, dists)
+    if any(x -> x isa AbstractProbabilityBox, dists)
         throw(ArgumentError("Conditional sampling using JointDistribution with P-box marginals is currently not supported"))
     end
 
@@ -109,7 +118,7 @@ function condition(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, exi
 
     copula_cond = nothing
     marginals_cond = nothing
-    
+
     if hasproperty(Dc, :C)
         copula_cond = Dc.C
         if hasproperty(Dc, :m)
@@ -126,7 +135,7 @@ function condition(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, exi
     # build conditional JointDistribution if there are unconditioned variables
     fixed_params = [Parameter(values[i], rv_names[indices[i]]) for i in eachindex(indices)]
     jd_cond = nothing
-    
+
     if length(uncond_indices) > 1
         if marginals_cond !== nothing
             uncond_rvs = [RandomVariable(marginals_cond[j], jd.m[uncond_indices[j]].name) for j in eachindex(uncond_indices)]
@@ -134,7 +143,7 @@ function condition(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, exi
         else
             jd_cond = JointDistribution(copula_cond, jd.m[uncond_indices])
         end
-    elseif length(uncond_indices) == 1  # ensuring that a single variable left still returns a JD 
+    elseif length(uncond_indices) == 1  # ensuring that a single variable left still returns a JD
         idx = uncond_indices[1]
         cond_rv = RandomVariable(copula_cond, jd.m[idx].name)
         copula_1d = Copulas.IndependentCopula(1)
@@ -150,10 +159,10 @@ function condition(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, exi
     return inputs
 end
 
-function sample(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, existing_samples::DataFrame)
+function sample(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, existing_samples::DataFrame)
     dist, rv_names = ([rv.dist for rv in jd.m], [rv.name for rv in jd.m])
 
-    if any(x -> x isa ProbabilityBox, dist)
+    if any(x -> x isa AbstractProbabilityBox, dist)
         throw(ArgumentError("Conditional sampling using JointDistribution with P-box marginals is currently not supported"))
     end
 
@@ -166,41 +175,45 @@ function sample(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, existi
     # Columns that aren't in the JointDistribution
     other_cols = setdiff(existing_cols, rv_names)
 
-    samples = vcat(map(i -> begin
-        conditioned_inputs = condition(jd, existing_samples[i, existing_cols])
+    samples = vcat(
+        map(
+            i -> begin
+                conditioned_inputs = condition(jd, existing_samples[i, existing_cols])
 
-        sample_row = Dict{Symbol, Any}()
+                sample_row = Dict{Symbol, Any}()
 
-        for input in conditioned_inputs
-            if input isa JointDistribution
-                sampled = sample(input, 1)
-                for name in names(input)
-                    sample_row[name] = sampled[1, name]
+                for input in conditioned_inputs
+                    if input isa JointDistribution
+                        sampled = sample(input, 1)
+                        for name in names(input)
+                            sample_row[name] = sampled[1, name]
+                        end
+                    elseif input isa Parameter
+                        sample_row[input.name] = input.value
+                    end
                 end
-            elseif input isa Parameter
-                sample_row[input.name] = input.value
-            end
-        end
 
-        if length(sample_row) != length(jd.m)
-            @warn "incomplete sample_row at row $i"
-        end
+                if length(sample_row) != length(jd.m)
+                    @warn "incomplete sample_row at row $i"
+                end
 
-        result_dict = Dict(rv.name => [sample_row[rv.name]] for rv in jd.m)
-        
-        for col in other_cols
-            result_dict[col] = [existing_samples[i, col]]
-        end
+                result_dict = Dict(rv.name => [sample_row[rv.name]] for rv in jd.m)
 
-        DataFrame(result_dict)
-    end, 1:nrow(existing_samples))...)
-    
+                for col in other_cols
+                    result_dict[col] = [existing_samples[i, col]]
+                end
+
+                DataFrame(result_dict)
+            end, 1:nrow(existing_samples)
+        )...
+    )
+
     return samples
 end
 
 function to_physical_space!(
-    jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, x::DataFrame
-)
+        jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, x::DataFrame
+    )
     # correlated cdf space
     U = inverse_rosenblatt(
         jd.d, permutedims(cdf.(Normal(), Matrix{Float64}(x[:, names(jd)])))
@@ -213,10 +226,10 @@ function to_physical_space!(
 end
 
 function to_standard_normal_space!(
-    jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, x::DataFrame
-)
+        jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, x::DataFrame
+    )
     for rv in jd.m
-        if isa(rv.dist, ProbabilityBox)
+        if isa(rv.dist, AbstractProbabilityBox)
             x[!, rv.name] = reverse_quantile.(rv.dist, x[:, rv.name])
         else
             x[!, rv.name] = cdf.(rv.dist, x[:, rv.name])
@@ -229,7 +242,7 @@ function to_standard_normal_space!(
     return nothing
 end
 
-function to_standard_normal_space!(jd::JointDistribution{D,M}, df::DataFrame) where {D,M}
+function to_standard_normal_space!(jd::JointDistribution{D, M}, df::DataFrame) where {D, M}
     if isa(jd.d, AbstractTransportMap)
         return to_standard_normal_space!(jd.d, df)
     else
@@ -237,7 +250,7 @@ function to_standard_normal_space!(jd::JointDistribution{D,M}, df::DataFrame) wh
     end
 end
 
-function to_physical_space!(jd::JointDistribution{D,M}, df::DataFrame) where {D,M}
+function to_physical_space!(jd::JointDistribution{D, M}, df::DataFrame) where {D, M}
     if isa(jd.d, AbstractTransportMap)
         return to_physical_space!(jd.d, df)
     else
@@ -245,67 +258,73 @@ function to_physical_space!(jd::JointDistribution{D,M}, df::DataFrame) where {D,
     end
 end
 
-function names(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable})
+function names(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable})
     return vec(map(x -> x.name, jd.m))
 end
 
-function names(jd::JointDistribution{<:MultivariateDistribution,<:Symbol})
+function names(jd::JointDistribution{<:MultivariateDistribution, <:Symbol})
     return jd.m
 end
 
-mean(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}) = mean.(jd.m)
+mean(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}) = mean.(jd.m)
 
-function mean(jd::JointDistribution{<:MultivariateDistribution,<:Symbol})
+function mean(jd::JointDistribution{<:MultivariateDistribution, <:Symbol})
     return mean(jd.d)
 end
 
-dimensions(jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}) = length(jd.d)
+dimensions(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}) = length(jd.d)
 
-dimensions(jd::JointDistribution{<:MultivariateDistribution,<:Symbol}) = length(jd.d)
+dimensions(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = length(jd.d)
 
 function bounds(
-    jd::JointDistribution{
-        <:Copulas.Copula,<:RandomVariable{<:Union{UnivariateDistribution,ProbabilityBox}}
-    },
-)
+        jd::JointDistribution{
+            <:Copulas.Copula, <:RandomVariable{<:Union{UnivariateDistribution, AbstractProbabilityBox}},
+        },
+    )
     b = map(bounds, filter(isimprecise, jd.m))
 
     return vcat(getindex.(b, 1)...), vcat(getindex.(b, 2)...)
 end
 
-var(jd::JointDistribution{<:MultivariateDistribution,<:Symbol}) = var(jd.d)
+var(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = var(jd.d)
 
 function pdf(
-    jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, x::AbstractVector{<:Real}
-)
+        jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, x::AbstractVector{<:Real}
+    )
     return pdf(jd.d, [cdf(jd.m[i], x[i]) for i in 1:length(jd.d)]) * prod([pdf(jd.m[i], x[i]) for i in 1:length(jd.d)])
 end
 
+function logpdf(
+        jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, x::AbstractVector{<:Real}
+    )
+    return logpdf(jd.d, [cdf(jd.m[i], x[i]) for i in 1:length(jd.d)]) + sum([logpdf(jd.m[i], x[i]) for i in 1:length(jd.d)])
+end
+
 function cdf(
-    jd::JointDistribution{<:Copulas.Copula,<:RandomVariable}, x::AbstractVector{<:Real}
-)
+        jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, x::AbstractVector{<:Real}
+    )
     return cdf(jd.d, [cdf(jd.m[i], x[i]) for i in 1:length(jd.d)])
 end
 
 function pdf(
-    jd::JointDistribution{<:MultivariateDistribution,<:Symbol}, x::AbstractVector{<:Real}
-)
+        jd::JointDistribution{<:MultivariateDistribution, <:Symbol}, x::AbstractVector{<:Real}
+    )
     return pdf(jd.d, x)
 end
 
 function logpdf(
-    jd::JointDistribution{<:MultivariateDistribution,<:Symbol}, x::AbstractVector{<:Real}
-)
+        jd::JointDistribution{<:MultivariateDistribution, <:Symbol}, x::AbstractVector{<:Real}
+    )
     return logpdf(jd.d, x)
 end
 
-minimum(jd::JointDistribution{<:MultivariateDistribution,<:Symbol}) = minimum(jd.d)
+minimum(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = minimum(jd.d)
 
-maximum(jd::JointDistribution{<:MultivariateDistribution,<:Symbol}) = maximum(jd.d)
+maximum(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = maximum(jd.d)
 
 function insupport(
-    jd::JointDistribution{<:MultivariateDistribution,<:Symbol},
-    x::Union{Vector{<:Real},<:Real},
-)
+        jd::JointDistribution{<:MultivariateDistribution, <:Symbol},
+        x::Union{Vector{<:Real}, <:Real},
+    )
     return insupport(jd.d, x)
 end

@@ -160,10 +160,10 @@ println("Coefficient of variation: $(std_is/pf_is)")
 
 ### Radial Based Importance Sampling
 
-Radial based importance sampling (RBIS) [harbitzEfficientSamplingMethod1986](@cite) increases the efficiency of the Monte Carlo simulation by sampling in standard normal space and excluding a β-sphere where no failures occur from the sampling domain. Here, `β` is the reliability index obtained from a preliminary analysis like FORM. The probability of failure is then estimated as
+Radial based importance sampling (RBIS) [harbitzEfficientSamplingMethod1986](@cite) increases the efficiency of the Monte Carlo simulation by sampling in standard normal space and excluding a β-sphere where no failures occur from the sampling domain. Here, ``\beta`` is the reliability index obtained from a preliminary analysis like FORM. The probability of failure is then estimated as
 
 ```math
-p_f \approx \hat{p}_f = (1- \chi^2_k(\beta^2) \frac{1}{N} \sum_{i=1}^N \mathbb{I}[g(\boldsymbol{x}_i)],
+p_f \approx \hat{p}_f = (1- \chi^2_k(\beta^2)) \frac{1}{N} \sum_{i=1}^N \mathbb{I}[g(\boldsymbol{x}_i)],
 ```
 
 where ``\chi^2_k`` is the CDF of the Chi-squared distribution with ``k`` degrees of freedom and ``k`` is the number of random variables.
@@ -252,7 +252,7 @@ For `AdvancedLineSampling`, we can also define the (initial) direction and optio
 Subset simulation [auEstimationSmallFailure2001](@cite) is an advanced simulation technique for the estimation of small failure probabilities.
 This approach involves decomposing the problem into a sequence of conditional probabilities that are estimated using Markov Chain Monte Carlo.
 
-We create the [`SubSetSimulation`](@ref) object and compute the probability of failure using a standard Gaussian proposal PDF. The value for the target probability of failure at each intermediate level is set to ``0.1`` which is generally accepted as the optimal value.
+We create the [`SubSetSimulation`](@ref) object and compute the probability of failure using a standard Gaussian proposal PDF. The value for the target probability of failure at each intermediate level ``p_0`` is set to ``0.1`` which is generally accepted as the optimal value.
 
 ```@example reliability
 subset = SubSetSimulation(1000, 0.1, 10, Normal())
@@ -272,18 +272,69 @@ println("Probability of failure: $pf_sus")
 println("Coefficient of variation: $(std_sus/pf_sus)")
 ```
 
+For all the SubSet algorithms, the termination criteria are either reaching the failure domain or reaching the specified maximum number of levels. The latter is spurious (no samples have a negative performance function value), and the probability of failure is upper bounded by ``p_0^{N_{levels}}``. To avoid excessively long simulations when the failure domain does not exist or is not identified, the maximum number of levels is limited to ``\frac{\log(\epsilon)}{\log(p_0)}``, where ``\epsilon`` is machine epsilon for 1.0 (i.e. `eps(1.0)`).
+
+## Reliability Analysis with Surrogate Models
+
+Another approach to reduce the amount of costly model evaluations lies in the usage of (adaptive) surrogate models.
+There, the limit state function ``g(\boldsymbol{x})`` is replaced with a cheap-to-evaluate surrogate model.
+Often, an adaptive enrichment of the surrogate model is performed, where a new point is added to the design of the surrogate model based on an *acquisition function* (or *learning function*).
+
+### Adaptive Kriging Monte Carlo Simulation
+
+The AK-MCS method [echard2011akmcs](@cite) constructs an adaptive Gaussian Process surrogate model for the limit state function and uses traditional Monte Carlo Simulation to estimate the probability of failure.
+
+It is constructed with [`AdaptiveGaussianProcessMonteCarlo`](@ref) and one must pass it options of the adaptive GP surrogate and the Monte Carlo Smiluation performed with the refined surrogate. Specifically, the requiered inputs are:
+
+- `n`: The number of MC sample
+- `initial_design`: The sampler for the initial design
+- `acquisition_function`: A learning function of the type `AbstractReliabilityAcquisitionFunction`
+- `stopping`: The stopping threashold of the learning function
+- `maximum_samples`: The maximum number of samples added
+
+Optional arguments allow customization of the adaptive GP surrogate, for more information on that see [`AdaptiveGaussianProcess`](@ref) and its associated [manual](@ref adaptive-gp-manual) and [example](@ref adaptive-gp-example).
+
+Two acquisition functions are supported for [`AdaptiveGaussianProcessMonteCarlo`](@ref):
+
+- [`DeviationNumber`](@ref) following [echard2011akmcs](@cite), commonly also referred to as ``U``-function
+- [`ExpectedFeasibility`](@ref) following [bichon2008efficient](@cite)
+
+Then, the usage is the same as in the other simulation methods:
+
+```@example reliability
+using QuasiMonteCarlo # hide
+using Optim # hide
+akmcs = AdaptiveGaussianProcessMonteCarlo(
+    10_000_000,
+    QuasiMonteCarloSampling(10, LatinHypercubeSample()),
+    DeviationNumber(),
+    2.0,
+    200;
+    optimizer = MaximumLikelihoodEstimation(Optim.Adam())
+)
+
+pf_akmcs, std_akmcs, samples_akmcs, adaptive_gp =
+      probability_of_failure([y], g, x, akmcs)
+
+println("Probability of failure: $pf_akmcs")
+println("Coefficient of variation: $(std_akmcs/pf_akmcs)")
+println("Model evaluations: $(nrow(adaptive_gp.gp.data))")
+```
+
+A more in-depth guide is presented in the [Adaptive Gaussian Process Monte Carlo simulation](@ref) example.
+
 ## Imprecise Reliability Analysis
 
-if *epistemic* uncertainty is considered in the input variables it must also be propagated through the analysis, converting the probability of failure into an interval itself. The goal of the reliability analysis is then to find the lower bound ``\underline{p}_f`` and upper bound ``\overline{p}_f`` of the probability of failure such that ``p_f \in [\underline{p}*f, \overline{p}*f]``. Formally, this can be defined as
+if *epistemic* uncertainty is considered in the input variables it must also be propagated through the analysis, converting the probability of failure into an interval itself. The goal of the reliability analysis is then to find the lower bound ``\underline{p}_f`` and upper bound ``\overline{p}_f`` of the probability of failure such that ``p_f \in [\underline{p}_f, \overline{p}_f]``. Formally, this can be defined as
 
 ```math
-    \underline{p}*f = \min*{\vartheta \in \mathbf{\theta}} \int \mathbb{I}[g(x)]f*{\mathbf{X}}(x, \vartheta) dx
+    \underline{p}_f = \min_{\vartheta \in \mathbf{\theta}} \int \mathbb{I}[g(x)]f_{\mathbf{X}}(x, \vartheta) dx
 ```
 
 and
 
 ```math
-\overline{p}*f = \max*{\vartheta \in \mathbf{\theta}} \int  \mathbb{I}[g(x)]f*{\mathbf{X}}(x, \vartheta) dx,
+\overline{p}_f = \max_{\vartheta \in \mathbf{\theta}} \int  \mathbb{I}[g(x)]f_{\mathbf{X}}(x, \vartheta) dx,
 ```
 
 where ``\theta`` represents the epistemic parameters characterizing the inputs.
@@ -331,7 +382,7 @@ where ``\Phi(x; \mu, \sigma)`` is the Gaussian CDF with mean ``\mu`` and standar
      return nothing # hide
 ```
 
-Then, the relibility analysis is again run through the  [`probability_of_failure`](@ref) function. As the final argument we we pass the inner simulation wrapped inside a [`DoubleLoop`](@ref). For this simple example we apply the first order reliability method (FORM), as this can reliably estimate the small failure probability of the lower bound which is \(\approx 7.6e-24\). The bounds on the ```p_\text{f}``` can be obtained from the output interval through `pf.lb` and `pf.ub`. The epistemic uncertainty is propagated correctly and matches the analytical solution. On top of the probability of failure, the double-loop analysis also returns the parameters that lead to the lower and upper bound. Here, they are correctly identified as ``([1,1]`` and ``[-1,2]``.
+Then, the relibility analysis is again run through the  [`probability_of_failure`](@ref) function. As the final argument we we pass the inner simulation wrapped inside a [`DoubleLoop`](@ref). For this simple example we apply the first order reliability method (FORM), as this can reliably estimate the small failure probability of the lower bound which is ``\approx 7.6 \times 10^{-24}``. The bounds on the ``p_\text{f}`` can be obtained from the output interval through `pf.lb` and `pf.ub`. The epistemic uncertainty is propagated correctly and matches the analytical solution. On top of the probability of failure, the double-loop analysis also returns the parameters that lead to the lower and upper bound. Here, they are correctly identified as ``[1,1]`` and ``[-1,2]``.
 
 ```@example reliability
      pf, x_lb, x_ub = probability_of_failure(f, df -> 9 .+ df.f, [x1,x2], DoubleLoop(FORM()))
@@ -369,18 +420,18 @@ where ``(\alpha_X, \alpha_Y) \sim C_{XY}`` are samples of the copula between ``X
 The reliability analysis can be written as thus:
 
 ```math
-     \underline{p}*{\text{f}} = \int_U \mathbb{I}[\overline{g}(\alpha)] dC,(\alpha)
+     \underline{p}_{\text{f}} = \int_U \mathbb{I}[\overline{g}(\alpha)] \, \mathrm{d}C(\alpha),
 ```
 
 ```math
-     \overline{p}*{\text{f}} = \int_U \mathbb{I}[\underline{g}(\alpha)] dC.(\alpha)
+     \overline{p}_{\text{f}} = \int_U \mathbb{I}[\underline{g}(\alpha)] \, \mathrm{d}C(\alpha).
 ```
 
 In some sense, the two loops from the double-loop method have been reversed, where now the outer-loop handles the random (aleatory) component, and the inner-loop handles the interval propagation (epistemic). Describing the analysis this way essentially gives two separate reliability calculations, with ``\underline{g}`` and ``\overline{g}`` as the two target performance functions. Rosenblatt transformations may be used to associate a standard normal distribution to the copula $C$, and one may then use any standard reliability method to compute the performance bounds.
 
 The software implementation is such that this imprecise reliability method can be coupled to any simulation method (FORM, line sampling, etc.) in a straightforward way. As with the double-loop, one can apply different simulations for each bound if desired.
 
-The problem setup for random slicing is identical to that of the double-loop. The only difference is that a [`RandomSlicing`](@ref) instance is passed instead of [`DoubleLoop](@ref).
+The problem setup for random slicing is identical to that of the double-loop. The only difference is that a [`RandomSlicing`](@ref) instance is passed instead of [`DoubleLoop`](@ref).
 
 Here, the lower bound is again estimated using FORM, while we apply subset simulation to obtain the upper bound. The result for the lower bound matches the analytical solution perfectly. The upper bound is estimated accurately as ``\overline{p}_f \approx 3.884325e-5``. Note, that in addition to the probability of failure, random slicing also returns other outputs of the underlying simulations, such as the coefficient of variation and the evaluated samples for potential post-processing.
 
@@ -389,4 +440,4 @@ Here, the lower bound is again estimated using FORM, while we apply subset simul
      pf, out_lb, out_ub = probability_of_failure(f, df -> 9 .+ df.f, [x1,x2], RandomSlicing(FORM(), subset))
 ```
 
-As outlined by [alvarez2018estimation], other forms of random-sets can in principle be evaluated with this method, such as possibility distributions [dubois1990consonant](@cite) or general Dempster–Shafer structures [shafer1976mathematical](@cite). However, careful consideration of multivariate extensions of these structures must be taken [schmelzer2023random](@cite). For this reason, we restrict ourselves to distributions, intervals, and p-boxes for the time being.
+As outlined by [alvarez2018estimation](@cite), other forms of random-sets can in principle be evaluated with this method, such as possibility distributions [dubois1990consonant](@cite) or general Dempster–Shafer structures [shafer1976mathematical](@cite). However, careful consideration of multivariate extensions of these structures must be taken [schmelzer2023random](@cite). For this reason, we restrict ourselves to distributions, intervals, and p-boxes for the time being.
