@@ -101,7 +101,7 @@ function probability_of_failure(
     rv_names = names(random_inputs)
 
     # Get the important direction 𝜶
-    α = map(n -> sim.direction[n], rv_names)
+    α = collect(sim.direction[rv_names])
     normalize!(α)
 
     # Start a line from origin parallel to 𝜶, determine distance 𝛽
