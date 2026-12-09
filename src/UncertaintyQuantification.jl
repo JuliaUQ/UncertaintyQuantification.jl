@@ -89,21 +89,46 @@ abstract type AbstractDesignOfExperiments end
 
 abstract type AbstractHPCScheduler end
 
+"""
+    MomentConstraints
+
+Abstract marker type identifying distribution-free p-boxes specified by moment
+and support constraints. Used as the type parameter in
+`AbstractProbabilityBox{MomentConstraints}`. Construct a [`MomentProbabilityBox`](@ref)
+to store the checked moments and support.
+"""
+abstract type MomentConstraints end
+
+"""
+    AbstractProbabilityBox{T}
+
+Abstract parent for p-boxes, parameterized by the information describing them.
+[`ProbabilityBox`](@ref) uses a univariate distribution family as `T`;
+[`MomentProbabilityBox`](@ref) uses [`MomentConstraints`](@ref).
+Methods shared by both kinds of p-box dispatch on `AbstractProbabilityBox`.
+"""
+abstract type AbstractProbabilityBox{T} end
+
 abstract type AbstractAcquisitionFunction end
 abstract type AbstractGaussianProcessAcquisitionFunction <: AbstractAcquisitionFunction end
+abstract type AbstractReliabilityAcquisitionFunction <: AbstractGaussianProcessAcquisitionFunction end
+
 
 # Types
 export AbstractAcquisitionFunction
 export AbstractGaussianProcessAcquisitionFunction
+export AbstractReliabilityAcquisitionFunction
 export AbstractBayesianMethod
 export AbstractBayesianPointEstimate
 export AbstractDesignOfExperiments
 export AbstractMonteCarlo
+export AbstractProbabilityBox
 export AbstractPowerSpectralDensity
 export AbstractStochasticProcess
 export AbstractSimulation
 export Copula
 export DeterministicUQInput
+export MomentConstraints
 export RandomUQInput
 export UQInput
 export UQModel
@@ -111,6 +136,7 @@ export UQModel
 # Structs
 export AdvancedLineSampling
 export AdaptiveGaussianProcess
+export AdaptiveGaussianProcessMonteCarlo
 export EmpiricalDistribution
 export BackwardFiniteDifferences
 export LinearBasisFunctionModel
@@ -162,6 +188,7 @@ export PolynomialChaosBasis
 export PolynomialChaosExpansion
 export PolyharmonicRadialBasis
 export PolyharmonicSpline
+export MomentProbabilityBox
 export ProbabilityBox
 export ProbabilityOfImprovement
 export RadialBasedImportanceSampling
@@ -194,6 +221,7 @@ export evaluate!
 export fit_transport_map!
 export gradient
 export gradient_in_standard_normal_space
+export isdistributionfree
 export isimprecise
 export linear_binning
 export logpdf
@@ -229,6 +257,7 @@ include("inputs/parameter.jl")
 
 include("inputs/imprecise/interval.jl")
 include("inputs/imprecise/p-box.jl")
+include("inputs/imprecise/moment-p-box.jl")
 
 include("inputs/randomvariables/randomvariable.jl")
 include("inputs/randomvariables/distributionparameters.jl")
@@ -274,6 +303,7 @@ include("sensitivity/gradient.jl")
 include("simulations/doe.jl")
 include("simulations/linesampling.jl")
 include("simulations/montecarlo.jl")
+include("simulations/adaptivegaussianprocessmontecarlo.jl")
 include("simulations/radialbasedimportancesampling.jl")
 include("simulations/subset.jl")
 
