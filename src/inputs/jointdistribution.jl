@@ -33,8 +33,10 @@ JointDistribution{IndependentCopula{2}, RandomVariable}(IndependentCopula(), Ran
 ```
 
 ```jldoctest
-julia> JointDistribution(MultivariateNormal([1.0 0.71; 0.71 1.0]), [:x, :y])
-JointDistribution{MultivariateDistribution, Symbol}(MvNormal(Zeros(2), [1.0 0.71; 0.71 1.0]), [:x, :y])
+julia> jd = JointDistribution(MultivariateNormal([1.0 0.71; 0.71 1.0]), [:x, :y]);
+
+julia> names(jd) == [:x, :y]
+true
 ```
 """
 struct JointDistribution{
@@ -67,7 +69,7 @@ struct JointDistribution{
         if unique(m) != m
             throw(ArgumentError("Marginal names must be unique."))
         end
-        return new{MultivariateDistribution, Symbol}(d, m)
+        return new{typeof(d), Symbol}(d, m)
     end
 end
 
@@ -122,20 +124,66 @@ function to_standard_normal_space!(
     return nothing
 end
 
-function to_standard_normal_space!(jd::JointDistribution{D, M}, df::DataFrame) where {D, M}
-    if isa(jd.d, AbstractTransportMap)
-        return to_standard_normal_space!(jd.d, df)
+"""
+    to_standard_normal_space!(jd::JointDistribution{<:TransportMapDistribution, Symbol}, df::DataFrame)
+
+Transform the named physical-space columns of `df` to independent standard-normal
+coordinates, converting from the map's native reference when needed.
+"""
+function to_standard_normal_space!(
+        jd::JointDistribution{<:TransportMapDistribution, Symbol}, df::DataFrame
+    )
+    map = jd.d.map
+    Z = if TransportMaps.forwarddirection(map) == :target
+        TransportMaps.inverse(map, Matrix(df[!, names(jd)]))
     else
-        return error("Cannot map $(typeof(jd.d)) to standard normal space.")
+        TransportMaps.evaluate(map, Matrix(df[!, names(jd)]))
+    end
+    # transform reference to standard normal with helper functions
+    Z = _to_standard_normal(TransportMaps._reference_marginal(map), Z)
+    for (name, col) in zip(names(jd), eachcol(Z))
+        df[!, name] = copy(col)
+    end
+    return nothing
+end
+
+"""
+    to_physical_space!(jd::JointDistribution{<:TransportMapDistribution, Symbol}, df::DataFrame)
+
+Transform the named standard-normal columns of `df` to physical coordinates.
+"""
+function to_physical_space!(
+        jd::JointDistribution{<:TransportMapDistribution, Symbol}, df::DataFrame
+    )
+    X = _transport_to_physical(jd.d.map, Matrix(df[!, names(jd)]))
+    for (name, col) in zip(names(jd), eachcol(X))
+        df[!, name] = copy(col)
+    end
+    return nothing
+end
+
+function _transport_to_physical(map, Z)
+    reference = TransportMaps._reference_marginal(map)
+    U = _from_standard_normal(reference, Z)
+    if TransportMaps.forwarddirection(map) == :target
+        return TransportMaps.evaluate(map, U)
+    else
+        return TransportMaps.inverse(map, U)
     end
 end
 
-function to_physical_space!(jd::JointDistribution{D, M}, df::DataFrame) where {D, M}
-    if isa(jd.d, AbstractTransportMap)
-        return to_physical_space!(jd.d, df)
-    else
-        return error("Cannot map $(typeof(jd.d)) to physical space.")
-    end
+# helper functions for transforming between arbitrary reference and standard normal
+_to_standard_normal(reference::Normal, Z) = (Z .- mean(reference)) ./ std(reference)
+_from_standard_normal(reference::Normal, Z) = mean(reference) .+ std(reference) .* Z
+_to_standard_normal(reference, Z) = _marginal_transform.(Normal(), reference, Z)
+_from_standard_normal(reference, Z) = _marginal_transform.(reference, Normal(), Z)
+
+function to_standard_normal_space!(jd::JointDistribution, df::DataFrame)
+    return error("Cannot map $(typeof(jd.d)) to standard normal space.")
+end
+
+function to_physical_space!(jd::JointDistribution, df::DataFrame)
+    return error("Cannot map $(typeof(jd.d)) to physical space.")
 end
 
 function names(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable})
@@ -201,6 +249,23 @@ end
 minimum(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = minimum(jd.d)
 
 maximum(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = maximum(jd.d)
+
+# A terminal marginal map provides bounds in physical space.
+function _transport_bounds(bound, map, default)
+    if map isa ComposedMap && TransportMaps.forwarddirection(map) === :target
+        layer = last(map.layers)
+        if layer isa MarginalMap
+            return bound.(layer.marginals)
+        end
+    end
+    return fill(default, numberdimensions(map))
+end
+
+minimum(jd::JointDistribution{<:TransportMapDistribution, Symbol}) =
+    _transport_bounds(minimum, jd.d.map, -Inf)
+
+maximum(jd::JointDistribution{<:TransportMapDistribution, Symbol}) =
+    _transport_bounds(maximum, jd.d.map, Inf)
 
 function insupport(
         jd::JointDistribution{<:MultivariateDistribution, <:Symbol},

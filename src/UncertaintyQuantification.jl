@@ -28,7 +28,6 @@ using Random
 using Reexport
 using Roots
 using StatsBase
-using TransportMaps
 using RecipesBase
 
 import NLSolversBase
@@ -37,14 +36,17 @@ import NLSolversBase
 @reexport using Distributions
 
 import AbstractGPs: sampleplot, sampleplot!
-import Base: rand, names, copy, run, length, eltype
+import Base: rand, names, copy, run, length
 import Copulas: Copula
 import DifferentiationInterface: derivative, jacobian, pullback, pushforward
 import Distributions:
-    cdf, quantile, pdf, logpdf, minimum, maximum, insupport, mean, var, sampler, std,
+    cdf, quantile, pdf, logpdf, minimum, maximum, insupport, mean, var, std,
     median, kldivergence, mode, shape
 import Statistics: mean, var, std
-import TransportMaps: AbstractMapDensity, AbstractQuadratureWeights, logpdf, grad_logpdf, optimize!
+import TransportMaps
+import TransportMaps:
+    AbstractQuadratureWeights, AbstractTriangularMap, ComposedMap, LinearMap, MapTargetDensity,
+    MarginalMap, TransportMapDistribution, numberdimensions
 
 abstract type UQInput end
 abstract type DeterministicUQInput <: UQInput end
@@ -87,8 +89,6 @@ abstract type AbstractDesignOfExperiments end
 
 abstract type AbstractHPCScheduler end
 
-abstract type AbstractTransportMap <: ContinuousMultivariateDistribution end
-
 """
     MomentConstraints
 
@@ -126,7 +126,6 @@ export AbstractProbabilityBox
 export AbstractPowerSpectralDensity
 export AbstractStochasticProcess
 export AbstractSimulation
-export AbstractTransportMap
 export Copula
 export DeterministicUQInput
 export MomentConstraints
@@ -206,8 +205,6 @@ export SubSetInfinityAdaptive
 export SubSetSimulation
 export TransitionalMarkovChainMonteCarlo
 export TransportMap
-export TransportMapFromSamples
-export TransportMapBayesian
 export TwoLevelFactorial
 export UpperConfidenceBound
 export QuasiMonteCarloSampling
@@ -221,14 +218,13 @@ export doe_samples
 export double_samples
 export evaluate
 export evaluate!
+export fit_transport_map!
 export gradient
 export gradient_in_standard_normal_space
 export isdistributionfree
 export isimprecise
 export linear_binning
 export logpdf
-export mapfromdensity
-export mapfromsamples
 export mean
 export multivariate_indices
 export optimize_hyperparameters

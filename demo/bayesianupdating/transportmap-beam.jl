@@ -39,10 +39,9 @@ tmcmc = TransitionalMarkovChainMonteCarlo(prior, 1_000, 3)
 samples, evidence = bayesianupdating(Like, [M], tmcmc)
 
 T = PolynomialMap(2, 2)
-quadrature = GaussHermiteWeights(3, 2)
-transportmap = TransportMapBayesian(prior, T, quadrature)
+method = TransportMap(T)
 
-tm = bayesianupdating(Like, [M], transportmap)
+tm = bayesianupdating(prior, Like, method, M)
 
 df = sample(tm, 1000)
 scatter(df.a, df.F, alpha = 0.5, label = "TM Samples")
@@ -61,9 +60,9 @@ xlabel!("a [-]")
 ylabel!("F [N]")
 title!("TM-posterior and TMCMC samples")
 
-df = sample(prior, 1000)
-to_standard_normal_space!(prior, df) # generate standard normal samples
-var_diag = variancediagnostic(tm.d, df)
+Z = sample(prior, 1000)
+to_standard_normal_space!(prior, Z)
+var_diag = variancediagnostic(tm, Z, prior, Like, method, M)
 println("Variance diagnostic: $var_diag")
 
 # This file was generated using Literate.jl, https://github.com/fredrikekre/Literate.jl
