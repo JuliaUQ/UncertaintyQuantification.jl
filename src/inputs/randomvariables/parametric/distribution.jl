@@ -32,7 +32,15 @@ function to_physical_space!(rv::RandomVariable{<:Normal}, x::DataFrame)
     end
 end
 
-# numerically more stable iso-probabilistic transform in log-space
+function _marginal_transform(
+        target_dist::UnivariateDistribution,
+        source_dist::UnivariateDistribution,
+        value,
+    )
+    return quantile(target_dist, cdf(source_dist, value))
+end
+
+# numerically more stable iso-probabilistic transform in log-space for continuous distribution
 function _marginal_transform(
         target_dist::ContinuousUnivariateDistribution,
         source_dist::ContinuousUnivariateDistribution,
