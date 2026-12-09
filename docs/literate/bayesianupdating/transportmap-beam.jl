@@ -26,12 +26,10 @@ The goal is to infer the unknown parameters ``a`` (relative position along the b
 ===#
 
 #md using UncertaintyQuantification # hide
-#md using DataFrames # hide
 #md using Plots # hide
 #md using TransportMaps
 
 #jl using UncertaintyQuantification
-#jl using DataFrames
 #jl using Plots
 #jl using TransportMaps
 
@@ -175,18 +173,13 @@ and the fitted density:
 where ``p_T`` is the density represented by the fitted map. A smaller variance
 indicates a better fit.
 
-We pass standard-normal samples and the posterior log-density in physical coordinates
-to the diagnostic. The posterior density can be unnormalized.
+The diagnostic uses standard-normal samples and the same prior, likelihood, and
+models as the fit. It evaluates the unnormalized posterior in physical coordinates.
 ===#
 
-df = sample(prior, 1000)
-to_standard_normal_space!(prior, df) # generate standard normal samples
-target = MapTargetDensity(; isvectorized = true) do X
-    physical = DataFrame(X, names(prior))
-    evaluate!(M, physical)
-    return sum(logpdf.(rv.dist, physical[!, rv.name]) for rv in prior) + Like(physical)
-end
-var_diag = variancediagnostic(tm, target, df)
+Z = sample(prior, 1000)
+to_standard_normal_space!(prior, Z)
+var_diag = variancediagnostic(tm, Z, prior, Like, method, M)
 println("Variance diagnostic: $var_diag")
 
 #md # !!! note

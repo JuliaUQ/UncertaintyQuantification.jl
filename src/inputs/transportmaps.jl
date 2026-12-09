@@ -169,6 +169,10 @@ function variancediagnostic(
         target::MapTargetDensity,
         Z::DataFrame,
     )
+    return _variancediagnostic(jd, X -> logpdf(target, X), Z)
+end
+
+function _variancediagnostic(jd, logtarget, Z)
     X = _transport_to_physical(jd.d.map, Matrix(Z[!, names(jd)]))
-    return 0.5 * var(logpdf(target, X) - logpdf(jd.d, permutedims(X)))
+    return 0.5 * var(logtarget(X) - logpdf(jd.d, permutedims(X)))
 end

@@ -1,5 +1,4 @@
 using UncertaintyQuantification
-using DataFrames
 using Plots
 using TransportMaps
 
@@ -61,14 +60,9 @@ xlabel!("a [-]")
 ylabel!("F [N]")
 title!("TM-posterior and TMCMC samples")
 
-df = sample(prior, 1000)
-to_standard_normal_space!(prior, df) # generate standard normal samples
-target = MapTargetDensity(; isvectorized = true) do X
-    physical = DataFrame(X, names(prior))
-    evaluate!(M, physical)
-    return sum(logpdf.(rv.dist, physical[!, rv.name]) for rv in prior) + Like(physical)
-end
-var_diag = variancediagnostic(tm, target, df)
+Z = sample(prior, 1000)
+to_standard_normal_space!(prior, Z)
+var_diag = variancediagnostic(tm, Z, prior, Like, method, M)
 println("Variance diagnostic: $var_diag")
 
 # This file was generated using Literate.jl, https://github.com/fredrikekre/Literate.jl

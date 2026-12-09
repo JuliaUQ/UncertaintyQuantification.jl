@@ -43,6 +43,9 @@ end
     observation = Normal(6.0, 1.6)
     posterior_variance = inv(1 / 1.5^2 + 1 / 0.8^2)
     posterior_mean = posterior_variance * (2 / 1.5^2 + 3 / 0.8^2)
+    exact_posterior = Normal(posterior_mean, sqrt(posterior_variance))
+    exact_target = MapTargetDensity(x -> logpdf(exact_posterior, x[1]))
+    Z = DataFrame(x = [-1.0, -0.5, 0.0, 0.5, 1.0])
 
     for (reference, quadrature_weights, islog) in (
             (Normal(), GaussHermiteWeights, true),
@@ -63,6 +66,8 @@ end
         @test posterior.d.map.layers[end] isa MarginalMap
         @test only(mean(posterior.d; quad = quadrature)) ≈ posterior_mean atol = 0.03
         @test only(std(posterior.d; quad = quadrature)) ≈ sqrt(posterior_variance) atol = 0.05
+        @test variancediagnostic(posterior, Z, prior, likelihood, method, model) ≈
+            variancediagnostic(posterior, exact_target, Z) atol = 1.0e-12
 
         df = DataFrame(x = [2.0, 3.0])
         to_standard_normal_space!(posterior, df)
@@ -88,6 +93,8 @@ end
     @test posterior.d.map === map
     @test mean(posterior) ≈ posterior_mean atol = 1.0e-5
     @test cov(posterior.d) ≈ posterior_covariance atol = 1.0e-5
+    Z = DataFrame(x = [-0.5, 0.0, 0.5, 1.0], y = [0.2, 1.0, -1.0, 0.5])
+    @test variancediagnostic(posterior, Z, prior, likelihood, method) ≈ 0.0 atol = 1.0e-10
 end
 
 @testitem "TM BMU - Transformations: Invalid inputs" setup = [TMBMU1, TestSetup] begin

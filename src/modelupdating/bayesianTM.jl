@@ -132,3 +132,30 @@ function _transport_logprior(prior::JointDistribution, x)
     end
     return supported ? logpdf(prior, x) : -Inf
 end
+
+"""
+    variancediagnostic(posterior, Z, prior, likelihood, method::TransportMap, models = UQModel[])
+
+Estimate half the variance of the log ratio between the unnormalized Bayesian
+posterior and its fitted density. Models and densities are evaluated in physical
+coordinates.
+
+# Arguments
+- `posterior` is the [`JointDistribution`](@ref) returned by [`bayesianupdating`](@ref).
+- `Z` contains independent standard-normal observations in the named columns.
+- `prior`, `likelihood`, and `method` are the inputs used for Bayesian updating.
+- `models` can be a single model or a vector of models.
+"""
+function variancediagnostic(
+        posterior::JointDistribution{<:TransportMapDistribution, Symbol}, Z::DataFrame,
+        prior::Union{JointDistribution, Vector{<:RandomVariable{<:UnivariateDistribution}}},
+        likelihood::Function, method::TransportMap,
+        models::Union{UQModel, Vector{<:UQModel}} = UQModel[],
+    )
+    joint_prior = prior isa JointDistribution ? prior : JointDistribution(prior)
+    if names(joint_prior) != names(posterior)
+        throw(ArgumentError("Prior variable names and order must match the fitted posterior."))
+    end
+    logtarget = _transport_logtarget(joint_prior, likelihood, wrap(models), nothing, method.islog)
+    return _variancediagnostic(posterior, logtarget, Z)
+end
