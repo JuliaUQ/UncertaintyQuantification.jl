@@ -11,12 +11,10 @@
 end
 
 @testitem "TM BMU - Transformations: With density transform" setup = [TMBMU1, TestSetup] begin
-    tm_log = TransportMapBayesian(
-        prior, deepcopy(map), quadrature; islog = true, transformprior = true
-    )
-
-    tm_result = bayesianupdating(df -> df.L, [logL], tm_log)
-    @test !iszero(getcoefficients(tm_log.transportmap))
+    fitted_map = deepcopy(map)
+    method = TransportMap(fitted_map, quadrature)
+    tm_result = bayesianupdating(prior, df -> df.L, method, logL)
+    @test !iszero(getcoefficients(fitted_map))
 
     @test tm_result isa JointDistribution
     @test tm_result.d isa TransportMapDistribution
@@ -26,35 +24,80 @@ end
     @test nrow(posterior_samples) == 10
 end
 
-@testitem "TM BMU - Transformations: No density transform" setup = [TMBMU1] begin
-    tm_log = TransportMapBayesian(
-        prior, deepcopy(map), quadrature; islog = true, transformprior = false
-    )
-
-    tm_result = bayesianupdating(df -> df.L, [logL], tm_log)
+@testitem "TM BMU - Transformations: No density transform" setup = [TMBMU1, TestSetup] begin
+    likelihood = df -> begin
+        @assert all(abs.(df.x1) .<= 10) && all(abs.(df.x2) .<= 10)
+        return df.L
+    end
+    method = TransportMap(deepcopy(map), quadrature; transform_marginals = false)
+    tm_result = bayesianupdating(JointDistribution(prior), likelihood, method, [logL])
     @test !iszero(getcoefficients(tm_result.d.map))
 end
 
-@testitem "TM BMU - Transformations: Warning and errors" setup = [TestSetup] begin
+@testitem "TM BMU - Normal and Uniform references" setup = [TestSetup] begin
+    import Optim
     using TransportMaps
-    #setup
-    prior = RandomVariable.([Uniform(-10, 10), Uniform(-10, 10)], [:x1, :x2])
 
-    loglikelihood = (x1, x2) -> logpdf.(Normal(), x1) + logpdf.(Normal(), x2 - x1 .^ 2)
+    prior = [RandomVariable(Normal(2.0, 1.5), :x)]
+    model = Model(df -> 2 .* df.x, :prediction)
+    observation = Normal(6.0, 1.6)
+    posterior_variance = inv(1 / 1.5^2 + 1 / 0.8^2)
+    posterior_mean = posterior_variance * (2 / 1.5^2 + 3 / 0.8^2)
 
-    logL = Model(df -> loglikelihood(df.x1, df.x2), :L)
+    for (reference, quadrature_weights, islog) in (
+            (Normal(), GaussHermiteWeights, true),
+            (Uniform(0, 1), GaussLegendreWeights, false),
+            (Uniform(-1, 1), GaussLegendreWeights, true),
+        )
+        map = PolynomialMap(1, 5, reference)
+        quadrature = quadrature_weights(12, map)
+        options = Optim.Options(iterations = 250)
+        method = TransportMap(map, quadrature; optimizer = Optim.LBFGS(), optim_options = options, islog)
+        likelihood = islog ?
+            df -> logpdf.(observation, df.prediction) : df -> pdf.(observation, df.prediction)
+        posterior = bayesianupdating(prior, likelihood, method, model)
 
-    map = PolynomialMap(2, 2, Normal(), Softplus())
-    quadrature = GaussHermiteWeights(3, 2)
+        @test method isa AbstractBayesianMethod
+        @test method.quadrature === quadrature
+        @test method.optim_options === options
+        @test posterior.d.map.layers[end] isa MarginalMap
+        @test only(mean(posterior.d; quad = quadrature)) ≈ posterior_mean atol = 0.03
+        @test only(std(posterior.d; quad = quadrature)) ≈ sqrt(posterior_variance) atol = 0.05
 
-    # begin
-    tm_log = TransportMapBayesian(prior, map, quadrature; islog = true, transformprior = true)
-    @test_logs (:warn, "Prior function given while transforming to standard normal prior. Given prior will be ignored.") bayesianupdating(
-        df -> df.x1, df -> df.L, [logL], tm_log
-    )
+        df = DataFrame(x = [2.0, 3.0])
+        to_standard_normal_space!(posterior, df)
+        @test all(isfinite, df.x)
+        to_physical_space!(posterior, df)
+        @test df.x ≈ [2.0, 3.0] atol = 1.0e-5
+    end
+end
 
-    tm_forward = TransportMapBayesian(prior, map, quadrature, AutoForwardDiff())
-    @test_throws AssertionError bayesianupdating(df -> df.L, [logL], tm_forward)
+@testitem "TM BMU - Correlated prior in physical space" setup = [TestSetup] begin
+    using TransportMaps
+
+    covariance = [1.0 0.5; 0.5 1.0]
+    prior = JointDistribution(MvNormal([2.0, 1.0], covariance), [:x, :y])
+    likelihood = df -> pdf.(Normal(3.0, 1.0), df.x) .* pdf.(Normal(0.0, 1.0), df.y)
+    map = PolynomialMap(2, 1)
+    method = TransportMap(map; islog = false, transform_marginals = false)
+    posterior = bayesianupdating(prior, likelihood, method)
+
+    precision = inv(covariance)
+    posterior_covariance = inv(precision + [1.0 0.0; 0.0 1.0])
+    posterior_mean = posterior_covariance * (precision * [2.0, 1.0] + [3.0, 0.0])
+    @test posterior.d.map === map
+    @test mean(posterior) ≈ posterior_mean atol = 1.0e-5
+    @test cov(posterior.d) ≈ posterior_covariance atol = 1.0e-5
+end
+
+@testitem "TM BMU - Transformations: Invalid inputs" setup = [TMBMU1, TestSetup] begin
+    method = TransportMap(map)
+    @test_throws DimensionMismatch bayesianupdating(prior[1:1], df -> df.L, method, logL)
+    @test_throws DimensionMismatch TransportMap(map, GaussHermiteWeights(3, 1))
+    correlated = JointDistribution(MvNormal(zeros(2), [1.0 0.5; 0.5 1.0]), [:x1, :x2])
+    @test_throws ArgumentError bayesianupdating(correlated, df -> df.L, method, logL)
+    forward_mode = TransportMap(map, quadrature; gradient = AutoForwardDiff())
+    @test_throws AssertionError bayesianupdating(prior, df -> df.L, forward_mode, logL)
 end
 
 @testitem "TM BMU - Transformations: External Model" setup = [TMBMU1, TestSetup] begin
@@ -71,8 +114,8 @@ end
     solver = Solver(binary, "radius.jl")
 
     ext = ExternalModel(sourcedir, sourcefile, radius, solver)
-    tm_mooncake = TransportMapBayesian(prior, map, quadrature, AutoMooncake())
-    @test_throws AssertionError bayesianupdating(df -> df.L, [ext], tm_mooncake)
+    method = TransportMap(map, quadrature; gradient = AutoMooncake())
+    @test_throws AssertionError bayesianupdating(prior, df -> df.L, method, ext)
 end
 
 @testsnippet TMBMU2 begin
@@ -137,9 +180,7 @@ end
         3.9469743716484778,
     ] # μ = 4, σ = 5
 
-    function binomialinferencebenchmark(
-            transportmap::TransportMapBayesian, prior::Beta{Float64}
-        )
+    function binomialinferencebenchmark(method::TransportMap, prior::Beta{Float64})
         alpha0 = prior.α
         beta0 = prior.β
 
@@ -158,14 +199,12 @@ end
             ]
         end
 
-        logprior(df) = logpdf.(prior, df.x)
-
-        tm = bayesianupdating(loglikelihood, UQModel[], transportmap)
+        tm = bayesianupdating([RandomVariable(prior, :x)], loglikelihood, method)
 
         return tm, analytic_mean, sqrt(analytic_var)
     end
 
-    function normalmeanbenchmark(transportmap::TransportMapBayesian, prior::Normal{Float64})
+    function normalmeanbenchmark(method::TransportMap, prior::Normal{Float64})
         std_fixed = 5     # Fixed
 
         prior_mean = prior.μ
@@ -182,12 +221,12 @@ end
             ]
         end
 
-        tm = bayesianupdating(loglikelihood, UQModel[], transportmap)
+        tm = bayesianupdating([RandomVariable(prior, :x)], loglikelihood, method)
 
         return tm, analytic_mean, analytic_std
     end
 
-    function normalvarbenchmark(transportmap::TransportMapBayesian, prior::InverseGamma)
+    function normalvarbenchmark(method::TransportMap, prior::InverseGamma)
         mean_fixed = 4     # Fixed
 
         prior_shape = prior.invd.α
@@ -205,16 +244,7 @@ end
             ]
         end
 
-        function logprior1(df)  # Required because inverse gamma throws error for negative values
-            if df.x < 0
-                return -Inf
-            end
-            return logpdf.(prior, df.x)
-        end
-
-        logprior(df) = [logprior1(df_i) for df_i in eachrow(df)]
-
-        tm = bayesianupdating(logprior, loglikelihood, UQModel[], transportmap)
+        tm = bayesianupdating([RandomVariable(prior, :x)], loglikelihood, method)
 
         return tm, mean(posterior_exact), std(posterior_exact)
     end
@@ -222,13 +252,11 @@ end
 
 @testitem "TM BMU - Benchmark: TM normalmeanbenchmark" setup = [TMBMU2] begin
     prior = Normal(2, 10)
-    prior_RV = RandomVariable(prior, :x)
 
-    tm = PolynomialMap(1, 2)
-    quad = GaussHermiteWeights(10, 1)
-    map = TransportMapBayesian([prior_RV], tm, quad)
+    map = PolynomialMap(1, 2)
+    quad = GaussHermiteWeights(10, map)
 
-    tm_opt, analytic_mean, analytic_std = normalmeanbenchmark(map, prior)
+    tm_opt, analytic_mean, analytic_std = normalmeanbenchmark(TransportMap(map, quad), prior)
 
     tm_mean = only(mean(tm_opt))
 
@@ -242,13 +270,11 @@ end
 
 @testitem "TM BMU - Benchmark: TM binomialinferencebenchmark" setup = [TMBMU2] begin
     prior = Beta(1, 1)
-    prior_RV = RandomVariable(prior, :x)
 
-    tm = PolynomialMap(1, 2)
-    quad = GaussHermiteWeights(10, 1)
-    map = TransportMapBayesian([prior_RV], tm, quad)
+    map = PolynomialMap(1, 2)
+    quad = GaussHermiteWeights(10, map)
 
-    tm_opt, analytic_mean, analytic_std = binomialinferencebenchmark(map, prior)
+    tm_opt, analytic_mean, analytic_std = binomialinferencebenchmark(TransportMap(map, quad), prior)
 
     tm_mean = only(mean(tm_opt))
 
@@ -262,13 +288,11 @@ end
 
 @testitem "TM BMU - Benchmark: TM normalvarbenchmark " setup = [TMBMU2] begin
     prior = InverseGamma(30, 100)
-    prior_RV = RandomVariable(prior, :x)
 
-    tm = PolynomialMap(1, 2)
-    quad = GaussHermiteWeights(10, 1)
-    map = TransportMapBayesian([prior_RV], tm, quad)
+    map = PolynomialMap(1, 2)
+    quad = GaussHermiteWeights(10, map)
 
-    tm_opt, analytic_mean, analytic_std = normalvarbenchmark(map, prior)
+    tm_opt, analytic_mean, analytic_std = normalvarbenchmark(TransportMap(map, quad), prior)
 
     tm_mean = only(mean(tm_opt))
 

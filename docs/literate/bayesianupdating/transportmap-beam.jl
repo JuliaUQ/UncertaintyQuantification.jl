@@ -110,20 +110,18 @@ samples, evidence = bayesianupdating(Like, [M], tmcmc)
 
 Transport Maps provide an alternative approach to Bayesian inference. They construct a deterministic transformation that maps a standard normal distribution to the posterior distribution. This is achieved by learning a triangular map using polynomial basis functions.
 
-We define a polynomial transport map of order 2 with 2 input dimensions.
-Additionally, we define a quadrature scheme used to compute the KL-divergence, i.e., the target of the optimization.
-Finally, we store these along with the `prior` in the [`TransportMapBayesian`](@ref) object:
+We configure a [`TransportMap`](@ref) method with a polynomial map of order two in two
+dimensions and use the default quadrature for the KL-divergence objective.
 ===#
 T = PolynomialMap(2, 2)
-quadrature = GaussHermiteWeights(1, 2)
-transportmap = TransportMapBayesian(prior, T, quadrature)
+method = TransportMap(T)
 
 #===
 The map we defined is optimized by calling the [`bayesianupdating`](@ref) function.
 A [`JointDistribution`](@ref) containing the map is returned.
 ===#
 
-tm = bayesianupdating(Like, [M], transportmap)
+tm = bayesianupdating(prior, Like, method, M)
 
 #===
 Once the map coefficients are optimized, we can sample from the transport map posterior and compare the samples to those obtained from TMCMC.

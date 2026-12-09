@@ -40,10 +40,9 @@ tmcmc = TransitionalMarkovChainMonteCarlo(prior, 1_000, 3)
 samples, evidence = bayesianupdating(Like, [M], tmcmc)
 
 T = PolynomialMap(2, 2)
-quadrature = GaussHermiteWeights(1, 2)
-transportmap = TransportMapBayesian(prior, T, quadrature)
+method = TransportMap(T)
 
-tm = bayesianupdating(Like, [M], transportmap)
+tm = bayesianupdating(prior, Like, method, M)
 
 df = sample(tm, 1000)
 scatter(df.a, df.F, alpha = 0.5, label = "TM Samples")

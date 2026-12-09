@@ -15,9 +15,11 @@
     quadrature = GaussHermiteWeights(3, 2)
     var_names = [:x1, :x2]
 
-    tm = TransportMap(map, target, quadrature, var_names)
+    method = TransportMap(map, quadrature)
+    tm = fit_transport_map!(method, target, var_names)
 
     @test tm isa JointDistribution{TransportMapDistribution{PolynomialMap}, Symbol}
+    @test tm.d.map === method.map
     @test names(tm) == var_names
     @test forwarddirection(tm.d.map) === :target
 
@@ -80,11 +82,6 @@
     @test length(tm_mean_custom) == 2
     @test isapprox(tm_mean_custom, μ; atol = 1.0e-2)
 
-    # Test median
-    tm_median = median(tm)
-    @test length(tm_median) == 2
-    @test isapprox(tm_median, μ; atol = 1.0e-2)  # For Gaussian, median = mean
-
     # Sampling
     samp = rand(tm.d)
     @test length(samp) == 2
@@ -92,6 +89,7 @@
 end
 
 @testitem "TransportMap from samples" setup = [TestSetup] begin
+    import Optim
     using TransportMaps
     # Generate samples from a known distribution
     μ = [0.5, 1.5]
@@ -102,10 +100,12 @@ end
 
     # Create transport map from samples
     map = PolynomialMap(2, 1)
-    tm_samples = TransportMap(map, X_df)
+    method = TransportMap(map, GaussHermiteWeights(3, map); optimizer = Optim.LBFGS())
+    tm_samples = fit_transport_map!(method, X_df)
 
     @test names(tm_samples) == [:x1, :x2]
     @test tm_samples isa JointDistribution{TransportMapDistribution{ComposedMap}, Symbol}
+    @test tm_samples.d.map.layers[end] === method.map
     @test forwarddirection(tm_samples.d.map) === :reference
 
     # Test sampling
@@ -164,11 +164,6 @@ end
     tm_mean_custom = mean(tm_samples.d; quad = quad_custom)
     @test length(tm_mean_custom) == 2
 
-    # Test median
-    tm_median = median(tm_samples)
-    @test length(tm_median) == 2
-    @test isapprox(tm_median, μ; atol = 2.0e-1)  # For Gaussian, median ≈ mean (approximation from samples)
-
     samp = rand(tm_samples.d)
     @test length(samp) == 2
     @test insupport(tm_samples, samp)
@@ -187,9 +182,8 @@ end
     target = MapTargetDensity(target_density, grad_target_density)
 
     map = PolynomialMap(2, 1)
-    quadrature = GaussHermiteWeights(3, 2)
 
-    tm = mapfromdensity(map, target, quadrature, names(prior), prior)
+    tm = fit_transport_map!(TransportMap(map), target, names(prior), prior)
 
     @test tm.d.map.layers[end] isa MarginalMap
     @test minimum(tm) == [0.0, -2.0]
@@ -215,12 +209,6 @@ end
     @test all(tm_std .> 0)
     @test isapprox(tm_std, sqrt.(tm_var); atol = 1.0e-10)
 
-    # Test median
-    tm_median = median(tm)
-    @test length(tm_median) == 2
-    @test all(0 .<= tm_median[1] .<= 5)  # Within bounds for x1
-    @test all(-2 .<= tm_median[2] .<= 3)  # Within bounds for x2
-
     # Test transformations
     df = sample(tm, 1000)
     to_standard_normal_space!(tm, df)
@@ -243,7 +231,24 @@ end
     @test insupport(tm, samp)
 end
 
+@testitem "TransportMap with mixed continuous marginals" begin
+    using TransportMaps
+
+    marginals = [RandomVariable(Normal(2.0, 1.0), :x), RandomVariable(Uniform(-2.0, 3.0), :y)]
+    target = MapTargetDensity(x -> -0.5 * sum(abs2, x), x -> -x)
+    method = TransportMap(PolynomialMap(2, 1))
+    fitted = fit_transport_map!(method, target, [:x, :y], marginals)
+
+    @test mean(fitted) ≈ [2.0, 0.5] atol = 1.0e-5
+    @test minimum(fitted) == [-Inf, -2.0]
+    @test maximum(fitted) == [Inf, 3.0]
+
+    mixed_discrete = [marginals[1], RandomVariable(Bernoulli(0.3), :y)]
+    @test_throws ArgumentError fit_transport_map!(method, target, [:x, :y], mixed_discrete)
+end
+
 @testitem "TransportMap with Uniform references" setup = [TestSetup] begin
+    import Optim
     using TransportMaps
 
     samples = DataFrame(x = range(0.02, 0.98; length = 60))
@@ -253,8 +258,14 @@ end
     for reference in (Uniform(0, 1), Uniform(-1, 1))
         density_map = PolynomialMap(1, 5, reference)
         quadrature = GaussLegendreWeights(5, density_map)
-        from_density = TransportMap(density_map, target, quadrature, [:x])
-        from_samples = mapfromsamples(PolynomialMap(1, 2, reference), samples)
+        from_density = fit_transport_map!(TransportMap(density_map, quadrature), target, [:x])
+        sample_method = TransportMap(PolynomialMap(1, 2, reference))
+        @test sample_method.quadrature isa SparseSmolyakWeights{GaussLegendreKnots}
+        @test sample_method.optimizer isa Optim.LBFGS
+        from_samples = @test_logs (
+            :warn, "Sample fitting with a Uniform reference requires IPNewton(). Using it for this fit.",
+        ) fit_transport_map!(sample_method, samples)
+        @test sample_method.optimizer isa Optim.LBFGS
 
         for jd in (from_density, from_samples)
             df = DataFrame(x = z)
@@ -271,4 +282,8 @@ end
             @test all(isfinite, mean(jd))
         end
     end
+
+    map = PolynomialMap(1, 2, Uniform())
+    sample_method = TransportMap(map; optimizer = Optim.IPNewton())
+    @test_nowarn fit_transport_map!(sample_method, samples)
 end

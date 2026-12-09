@@ -91,18 +91,22 @@ Currently available schemes are:
 
 #### Usage
 
-The [`TransportMap`](@ref) function fits a map and returns a [`JointDistribution`](@ref)
-backed by a `TransportMaps.TransportMapDistribution`. For density fitting, call
-`TransportMap(map, target, quadrature, names)` with the following inputs.
+Configure a [`TransportMap`](@ref) and pass it to [`fit_transport_map!`](@ref).
+The fit updates the map in place and returns a [`JointDistribution`](@ref) backed
+by a `TransportMaps.TransportMapDistribution`. For density fitting, call
+`fit_transport_map!(method, target, names)` with these inputs.
 
-- `map`: The map structure to be optimized (e.g., a [`TransportMaps.PolynomialMap`](https://juliauq.github.io/TransportMaps.jl/stable/api/maps#TransportMaps.PolynomialMap))
+- `method` holds the map, quadrature, and optimizer settings. For example, use
+  `TransportMap(map, quadrature)` with a [`TransportMaps.PolynomialMap`](https://juliauq.github.io/TransportMaps.jl/stable/api/maps#TransportMaps.PolynomialMap).
+  To customize the optimizer and its options, use
+  `TransportMap(map, quadrature; optimizer, optim_options)`.
 - `target`: The target density as a [`TransportMaps.MapTargetDensity`](https://juliauq.github.io/TransportMaps.jl/stable/api/densities#TransportMaps.MapTargetDensity) object
-- `quadrature`: The quadrature scheme used to evaluate the KL divergence (see [list of quadrature schemes](https://juliauq.github.io/TransportMaps.jl/stable/api/quadrature))
 - `names`: A `Vector{Symbol}` containing the names of the random variables
 
 The default reference is `Normal()`. For a Uniform reference, construct the map
-with `Uniform(0, 1)` or `Uniform(-1, 1)` and use matching quadrature, for example
-`GaussLegendreWeights(5, map)`. The DataFrame methods `to_standard_normal_space!`
+with `Uniform(0, 1)` or `Uniform(-1, 1)`. The default quadrature adapts to the
+reference. You can also supply a matching rule such as `GaussLegendreWeights(5, map)`.
+The DataFrame methods `to_standard_normal_space!`
 and `to_physical_space!` convert between standard-normal and physical coordinates
 for either reference.
 
@@ -126,7 +130,7 @@ quad = GaussHermiteWeights(1, 2)
 
 # Construct the target density and fit the map
 target = MapTargetDensity(logtarget) # Requires a log-density function
-tm_opt = TransportMap(pm, target, quad, [:x1, :x2])
+tm_opt = fit_transport_map!(TransportMap(pm, quad), target, [:x1, :x2])
 ```
 
 Once the map is constructed, we can generate samples from the target distribution and evaluate its probability density function:
@@ -157,10 +161,10 @@ In this case, the construction of the transport map allows for density estimatio
 
 #### Usage
 
-To fit from samples, call `TransportMap(map, samples)` with the following inputs.
-
-- `transportmap`: The map structure to be optimized (e.g., a [`TransportMaps.PolynomialMap`](https://juliauq.github.io/TransportMaps.jl/stable/api/maps#TransportMaps.PolynomialMap))
-- `samples`: A `DataFrame` containing the samples from the target distribution
+To fit from samples, call `fit_transport_map!(method, samples)` with a configured
+[`TransportMap`](@ref) and a DataFrame containing the target samples. The optimizer
+defaults to `LBFGS()`. Sample fitting with a Uniform reference uses `IPNewton()`
+and warns if it replaces the configured optimizer.
 
 The returned [`JointDistribution`](@ref) uses the DataFrame column names for its
 variables. For batched density evaluation directly on its distribution `tm.d`,
@@ -171,13 +175,13 @@ We consider the same banana-shaped distribution as before. However, we now start
 ```@example transportmap_banana
 function generate_banana_samples(number_samples)
     latent_samples = randn(number_samples, 2)
-    return hcat(
-        latent_samples[:, 1],
-        latent_samples[:, 1] .^ 2 .+ latent_samples[:, 2],
+    return DataFrame(
+        x1 = latent_samples[:, 1],
+        x2 = latent_samples[:, 1] .^ 2 .+ latent_samples[:, 2],
     )
 end
 
-target_samples = generate_samples(1000) # Returns a DataFrame with samples
+target_samples = generate_banana_samples(1000)
 nothing # hide
 ```
 
@@ -185,7 +189,7 @@ We define the transport map structure as a [`PolynomialMap`](https://juliauq.git
 
 ```@example transportmap_banana
 pm_samples = PolynomialMap(2, 2)
-tm = TransportMap(pm_samples, target_samples)
+tm = fit_transport_map!(TransportMap(pm_samples), target_samples)
 ```
 
 As in the density-based approach, the fitted map enables sampling and probability density evaluation through the mapping from the reference space.

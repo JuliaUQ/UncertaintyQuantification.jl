@@ -1,276 +1,134 @@
 """
-    TransportMapBayesian(prior, transportmap, quadrature, gradient, optimizer, optim_options, islog, transformprior)
+    bayesianupdating(prior, likelihood, method::TransportMap, models = UQModel[])
 
-Passed to [`bayesianupdating`](@ref) to perform variational inference with a transport map
-that maps between the posterior and standard normal space, fitted with [`mapfromdensity`](@ref).
-The `prior` is a vector of prior distributions, `transportmap` is the transport map to be optimized,
-and `quadrature` specifies the quadrature points in the standard normal space.
-The `gradient` can be specified as either an `ADTypes.AbstractADType` or a `Function` (default: `AutoFiniteDiff()`).
-The `optimizer` specifies the optimization method from Optim.jl (default: `LBFGS()`), and
-`optim_options` allows passing options to the optimizer (default: `Optim.Options()`).
-The flag `islog` specifies whether densities are already log-densities.
-The flag `transformprior` specifies whether the prior should be transformed to standard normal space.
+Fit a polynomial transport map to the posterior and return a [`JointDistribution`](@ref)
+in physical coordinates. Supply the prior as a joint distribution or as a vector of
+independent univariate random variables. The likelihood accepts a DataFrame and returns
+one value per row. Configure the [`TransportMap`](@ref) with `islog` set to false for a
+likelihood that returns densities. The prior
+is always evaluated as a log density. Models may be omitted, supplied individually, or
+passed as a vector.
 
-Alternative constructor
+By default, a `TransportMaps.MarginalMap` transforms standard-normal prior coordinates
+to the independent continuous prior marginals before model and likelihood evaluation.
+The fitted map is composed with the marginal map to produce the physical posterior.
+Set the method's `transform_marginals` to false to fit directly in physical space, including
+for correlated priors.
 
-```julia
-TransportMapBayesian(prior, transportmap, quadrature)  # gradient = AutoMooncake(), optimizer = LBFGS(), optim_options = Optim.Options(), `islog` = true, `transformprior` = true,
-```
+The fitting reference is determined by `map`, and the default quadrature adapts to a
+Normal or Uniform reference. A custom gradient function must differentiate the log
+target in the coordinates used for fitting. Fitting updates `map` in place.
 
 # References
 
 [marzoukSamplingMeasureTransport2016](@cite), [ramgraberTriangularTransport2025](@cite)
-
-See also [`MaximumAPosterioriBayesian`](@ref), [`MaximumLikelihoodBayesian`](@ref), [`TransitionalMarkovChainMonteCarlo`](@ref).
-
 """
-struct TransportMapBayesian <: AbstractBayesianMethod
-    prior::Vector{<:RandomVariable{<:UnivariateDistribution}}
-    transportmap::AbstractTriangularMap
-    quadrature::AbstractQuadratureWeights
-    gradient::Union{ADTypes.AbstractADType, Function}
-    optimizer::Optim.AbstractOptimizer
-    optim_options::Optim.Options
-    islog::Bool
-    transformprior::Bool
-
-    function TransportMapBayesian(
-            prior::Vector{<:RandomVariable{<:UnivariateDistribution}},
-            transportmap::AbstractTriangularMap,
-            quadrature::AbstractQuadratureWeights,
-            gradient::Union{ADTypes.AbstractADType, Function} = AutoFiniteDiff(),
-            optimizer::Optim.AbstractOptimizer = LBFGS(),
-            optim_options::Optim.Options = Optim.Options();
-            islog::Bool = true,
-            transformprior::Bool = true,
-        )
-        @assert length(prior) == size(quadrature.points, 2)
-        @assert length(prior) == numberdimensions(transportmap)
-        return new(
-            prior,
-            transportmap,
-            quadrature,
-            gradient,
-            optimizer,
-            optim_options,
-            islog,
-            transformprior,
-        )
-    end
-end
-
-function Base.show(io::IO, ::MIME"text/plain", tm::TransportMapBayesian)
-    println(io, "TransportMapBayesian")
-    println(io, "  Variable names: ", names(tm.prior), ", ")
-    println(io, "  Map: ", tm.transportmap)
-    println(io, "  Quadrature: ", tm.quadrature)
-    println(io, "  Gradient: ", typeof(tm.gradient))
-    println(io, "  Optimizer: ", typeof(tm.optimizer))
-    println(io, "  Log-density: ", tm.islog)
-    print(io, "  Transform prior: ", tm.transformprior)
-    return nothing
-end
-
-function Base.show(io::IO, tm::TransportMapBayesian)
-    print(io, "TransportMapBayesian(variables=", names(tm.prior), ", ")
-    print(io, size(tm.quadrature.points, 1), " quad pts, ")
-    print(io, "grad=", typeof(tm.gradient).name.name, ", ")
-    print(io, "optim=", typeof(tm.optimizer).name.name, ")")
-    return nothing
-end
-
-# Setup of the optimization problem for Bayesian updating with transport map
-function setupoptimizationproblem(
-        prior::Function,
-        likelihood::Function,
-        models::Vector{<:UQModel},
-        tm::TransportMapBayesian,
+function bayesianupdating(
+        prior::JointDistribution, likelihood::Function, method::TransportMap,
+        models::Vector{<:UQModel} = UQModel[],
     )
-    # Check gradient estimation and optimizer for external model
-    if !isempty(models)
-        if any([isa(m, ExternalModel) for m in models])
-            @assert (
-                isa(tm.gradient, Function) ||
-                    isa(tm.gradient, AutoFiniteDiff) ||
-                    isa(tm.gradient, AutoFiniteDifferences)
-            ) "Unsupported gradient with ExternalModel. Supported are: AutoFiniteDiff, AutoFiniteDifferences or custom function."
-            if isa(tm.optimizer, Optim.FirstOrderOptimizer)
-                @warn "Using gradient-based optimizer with external model."
-            end
+
+    if !(dimensions(prior) == numberdimensions(method.map))
+        throw(DimensionMismatch("Prior and transport map dimensions must match."))
+    end
+
+    # optional transformation to make prior independent standard normal
+    prior_map = if method.transform_marginals
+        if !(prior.d isa IndependentCopula && all(rv -> rv.dist isa ContinuousUnivariateDistribution, prior.m))
+            throw(ArgumentError("Prior transformation requires independent continuous marginals. Set transform_marginals to false for a dependent prior."))
+        end
+        MarginalMap(ContinuousUnivariateDistribution[rv.dist for rv in prior.m])
+    else
+        nothing
+    end
+
+    target = _transport_target(prior, likelihood, models, prior_map, method)
+    return fit_transport_map!(method, target, names(prior), prior_map)
+end
+
+function bayesianupdating(
+        prior::Vector{<:RandomVariable{<:UnivariateDistribution}},
+        likelihood::Function, method::TransportMap, models::Vector{<:UQModel} = UQModel[],
+    )
+    return bayesianupdating(JointDistribution(prior), likelihood, method, models)
+end
+
+function bayesianupdating(
+        prior::Union{JointDistribution, Vector{<:RandomVariable{<:UnivariateDistribution}}},
+        likelihood::Function, method::TransportMap, model::UQModel,
+    )
+    return bayesianupdating(prior, likelihood, method, [model])
+end
+
+function _transport_target(prior, likelihood, models, prior_map, method::TransportMap)
+    gradient = method.gradient
+    optimizer = method.optimizer
+    finite_difference = gradient isa Union{AutoFiniteDiff, AutoFiniteDifferences}
+    if any(model -> model isa ExternalModel, models)
+        @assert gradient isa Function || finite_difference "Unsupported gradient with ExternalModel. Supported are: AutoFiniteDiff, AutoFiniteDifferences or custom function."
+        if optimizer isa Optim.FirstOrderOptimizer
+            @warn "Using gradient-based optimizer with external model."
         end
     end
 
-    # Check supported gradient estimation
-    @assert (
-        isa(tm.gradient, Function) ||
-            isa(tm.gradient, AutoFiniteDiff) ||
-            isa(tm.gradient, AutoFiniteDifferences) ||
-            isa(tm.gradient, AutoMooncake)
-    ) "Unsupported gradient. Supported are: AutoFiniteDiff, AutoFiniteDifferences, AutoMooncake or custom function."
+    @assert gradient isa Union{Function, AutoMooncake} || finite_difference "Unsupported gradient. Supported are: AutoFiniteDiff, AutoFiniteDifferences, AutoMooncake or custom function."
 
-    logprior = if tm.islog
-        df -> prior(df)
-    else
-        df -> log.(prior(df))
+    target_density = _transport_logtarget(prior, likelihood, models, prior_map, method.islog)
+    if gradient isa Function || finite_difference || optimizer isa Optim.ZerothOrderOptimizer
+        return MapTargetDensity(target_density, gradient; isvectorized = true, threaded = false)
     end
 
-    loglikelihood = if tm.islog
-        df -> likelihood(df)
+    @warn "Setting up automatic differentiation. This may take a while."
+    return MapTargetDensity(
+        target_density, gradient, dimensions(prior); isvectorized = true, threaded = false
+    )
+end
+
+function _transport_logtarget(prior, likelihood, models, prior_map, islog)
+    # The correction targets standard-normal prior coordinates for any fitting reference.
+    logprior = if isnothing(prior_map)
+        x -> _transport_logprior(prior, x)
     else
-        df -> log.(likelihood(df))
+        x -> logpdf(prior_map.reference, x)
     end
 
-    rv_names = names(tm.prior)
-    target_density = x -> begin
-        df = _to_dataframe(x, rv_names)
-
-        # evaluate prior (potentially in transformed standard normal space)
-        prior_vals = logprior(df)
-
-        # Transform to physical space for model evaluation
-        if tm.transformprior
-            to_physical_space!(tm.prior, df)
-        end
-
+    variable_names = names(prior)
+    function loglikelihood(x)
+        physical = isnothing(prior_map) ? x : TransportMaps.evaluate(prior_map, x)
+        points = physical isa AbstractVector ? permutedims(physical) : physical
+        df = DataFrame(points, variable_names)
         if !isempty(models)
-            _evaluate!(models, df)
+            evaluate!(models, df)
         end
-
-        like_vals = loglikelihood(df)
-
-        val = prior_vals .+ like_vals
-        return isa(x, Vector) ? only(val) : val
+        values = likelihood(df)
+        return islog ? values : log.(values)
     end
 
-    if (
-            isa(tm.gradient, Function) ||
-                isa(tm.gradient, AutoFiniteDiff) ||
-                isa(tm.gradient, AutoFiniteDifferences)
-        ) || isa(tm.optimizer, Optim.ZerothOrderOptimizer)
-        # Analytical gradient, finite differences or gradient-free optimization
-        target = MapTargetDensity(
-            target_density, tm.gradient; isvectorized = true, threaded = false
-        )
+    function target_density(x::AbstractVector)
+        lp = logprior(x)
+        return isfinite(lp) ? lp + only(loglikelihood(x)) : lp
+    end
+
+    function target_density(X::AbstractMatrix)
+        lp = map(logprior, eachrow(X))
+        if all(isfinite, lp)
+            return lp .+ loglikelihood(X)
+        end
+        valid = findall(isfinite, lp)
+        if !isempty(valid)
+            lp[valid] .+= loglikelihood(X[valid, :])
+        end
+        return lp
+    end
+
+    return target_density
+end
+
+function _transport_logprior(prior::JointDistribution, x)
+    supported = if prior.d isa Copulas.Copula
+        all(i -> insupport(prior.m[i], x[i]), eachindex(x))
     else
-        @warn "Setting up automatic differentiation. This may take a while."
-        target = MapTargetDensity(
-            target_density, tm.gradient, length(tm.prior); isvectorized = true, threaded = false
-        )
+        insupport(prior.d, x)
     end
-
-    return target
+    return supported ? logpdf(prior, x) : -Inf
 end
-
-# Construct map from density for Bayesian updating
-function mapfromdensity(tm::TransportMapBayesian, target::MapTargetDensity)
-    # transform back to physical space if map is fitted in standard normal space
-    if tm.transformprior
-        return mapfromdensity(
-            tm.transportmap,
-            target,
-            tm.quadrature,
-            names(tm.prior),
-            tm.prior,
-            tm.optimizer,
-            tm.optim_options,
-        )
-    else
-        return mapfromdensity(
-            tm.transportmap,
-            target,
-            tm.quadrature,
-            names(tm.prior),
-            nothing,
-            tm.optimizer,
-            tm.optim_options,
-        )
-    end
-end
-
-"""
-    bayesianupdating(prior, likelihood, models, tm)
-
-Perform bayesian updating using the given `prior`, `likelihood`, `models` and `tm` [`TransportMapBayesian`](@ref).
-Returns a [`JointDistribution`](@ref) with the optimized [`TransportMap`](@ref).
-
-Alternatively, the `prior` function can be omitted and the prior is constructed from the given vector of random variables in `tm`.
-
-```julia
-bayesianupdating(likelihood, models, tm)
-```
-
-See also [`TransportMapBayesian`](@ref), [`MaximumAPosterioriBayesian`](@ref), [`TransportMap`](@ref).
-"""
-function bayesianupdating(
-        prior::Function,
-        likelihood::Function,
-        models::Vector{<:UQModel},
-        tm::TransportMapBayesian,
-    )
-    if tm.transformprior
-        @warn "Prior function given while transforming to standard normal prior. Given prior will be ignored."
-        prior = if tm.islog
-            df -> vec(
-                sum(
-                    hcat(map(rv -> logpdf.(Normal(), df[:, rv.name]), tm.prior)...);
-                    dims = 2,
-                ),
-            )
-        else
-            df -> vec(
-                prod(hcat(map(rv -> pdf.(Normal(), df[:, rv.name]), tm.prior)...); dims = 2),
-            )
-        end
-    end
-
-    target = setupoptimizationproblem(prior, likelihood, models, tm)
-
-    return mapfromdensity(tm, target)
-end
-
-function bayesianupdating(
-        likelihood::Function, models::Vector{<:UQModel}, tm::TransportMapBayesian
-    )
-
-    # Transform the prior to be standard normal
-    if tm.transformprior
-        prior = if tm.islog
-            df -> vec(
-                sum(
-                    hcat(map(rv -> logpdf.(Normal(), df[:, rv.name]), tm.prior)...);
-                    dims = 2,
-                ),
-            )
-        else
-            df -> vec(
-                prod(hcat(map(rv -> pdf.(Normal(), df[:, rv.name]), tm.prior)...); dims = 2),
-            )
-        end
-
-    else
-        prior = if tm.islog
-            df -> vec(
-                sum(hcat(map(rv -> logpdf.(rv.dist, df[:, rv.name]), tm.prior)...); dims = 2),
-            )
-        else
-            df -> vec(prod(hcat(map(rv -> pdf.(rv.dist, df[:, rv.name]), tm.prior)...); dims = 2))
-        end
-    end
-
-    target = setupoptimizationproblem(prior, likelihood, models, tm)
-
-    return mapfromdensity(tm, target)
-end
-
-# Helper functions to enable auto-diff with Mooncake
-_evaluate!(m::UQModel, df::DataFrame) = evaluate!(m, df)
-_evaluate!(m::ExternalModel, df::DataFrame) = evaluate!(m, df)
-
-function _evaluate!(models::Vector{<:UQModel}, df::DataFrame)
-    for m in models
-        _evaluate!(m, df)
-    end
-    return nothing
-end
-
-_evaluate!(models::Vector{ExternalModel}, df::DataFrame) = evaluate!(models, df)

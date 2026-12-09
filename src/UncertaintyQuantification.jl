@@ -177,13 +177,12 @@ export SubSetInfinity
 export SubSetInfinityAdaptive
 export SubSetSimulation
 export TransitionalMarkovChainMonteCarlo
-export TransportMapBayesian
+export TransportMap
 export TwoLevelFactorial
 export UpperConfidenceBound
 export QuasiMonteCarloSampling
 
 # Methods
-export TransportMap
 export bayesianupdating
 export count_rvs
 export dimensions
@@ -192,13 +191,12 @@ export doe_samples
 export double_samples
 export evaluate
 export evaluate!
+export fit_transport_map!
 export gradient
 export gradient_in_standard_normal_space
 export isimprecise
 export linear_binning
 export logpdf
-export mapfromdensity
-export mapfromsamples
 export mean
 export multivariate_indices
 export optimize_hyperparameters

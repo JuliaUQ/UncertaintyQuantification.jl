@@ -17,8 +17,8 @@ Pages = ["transportmaps.md"]
 
 ```@docs
 TransportMap
+fit_transport_map!
 to_physical_space!(::JointDistribution{<:TransportMaps.TransportMapDistribution, Symbol}, ::DataFrame)
 to_standard_normal_space!(::JointDistribution{<:TransportMaps.TransportMapDistribution, Symbol}, ::DataFrame)
-median(::JointDistribution{<:TransportMaps.TransportMapDistribution, Symbol})
 variancediagnostic
 ```
