@@ -88,8 +88,12 @@ function getresult(m::ExternalModel, path::String)
     return result
 end
 
-function createpath(workdir::String, sim_folder, subset_lvl, sample_folder, i, digits, add_s::Bool, add_num::Bool)
-    folder = isnothing(sample_folder) ? "sample-$(lpad(i, digits, "0"))" : (string(sample_folder,add_s ? "-sample" : "" , add_num ? "-$(lpad(i, digits, "0"))" : ""))
+function createpath(workdir::String, sim_folder, subset_lvl, sample_folder, i, digits, is_subsetinfinity::Bool, add_num::Bool)
+    if is_subsetinfinity
+        folder = isnothing(sample_folder) ? "sample-$(lpad(i, digits, "0"))" : (joinpath(sample_folder, string("sample" , add_num ? "-$(lpad(i, digits, "0"))" : "")))
+    else
+        folder = isnothing(sample_folder) ? "sample-$(lpad(i, digits, "0"))" : (string(sample_folder, add_num ? "-$(lpad(i, digits, "0"))" : ""))
+    end
     return joinpath(workdir, sim_folder, isnothing(subset_lvl) ? "" : "level-$(subset_lvl)", folder)
 end
 

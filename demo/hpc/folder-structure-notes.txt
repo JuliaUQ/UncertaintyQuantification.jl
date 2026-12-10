@@ -1,0 +1,126 @@
+MonteCarlo
+
+/2026-01-01-00-00-01-MonteCarlo
+			|--/sample-1
+			|--/sample-2
+			
+
+LineSampling
+
+/2026-01-01-00-00-01-LineSampling
+			|----/gradients
+			|	|---/gradient-1
+			|	|---/gradient-2
+			|--/sample-1
+			|--/sample-2
+
+
+
+AdvancedLineSampling
+
+/2026-01-01-00-00-01-AdvancedLineSampling
+				|----/gradients
+				|	|---/gradient-1
+				|	|---/gradient-2
+				|
+				|----/line-1
+				|	|---/sample-1
+				|	|---/sample-2
+				|
+				|----/line-2
+				|	|---/sample-1
+				|	|---/sample-2
+				|
+				|--/sample-1
+				|--/sample-2
+
+
+
+FORM: 
+
+/2026-01-01-00-00-01-FORM
+			|--/gradients
+				|--/gradient-1
+				|--/gradient-2
+
+
+
+ImportanceSampling:
+
+/2026-01-01-00-00-01-ImportanceSampling
+				|---/2026-01-01-00-00-01-FORM
+				|			|---<FORM-structure as seen above>
+				|
+				|---/sample-1
+				|---/sample-2
+
+
+
+RadialBasedImportanceSampling:
+
+/2026-01-01-00-00-01-RadialBasedImportanceSampling
+					|---/2026-01-01-00-00-01-FORM
+					|			|---<FORM-structure as seen above>
+					|
+					|---/sample-1
+					|---/sample-2
+
+
+
+SubSetSimulation:
+
+/2026-01-01-00-00-01-SubSetSimulation
+				|----/level-1
+				|	|---/sample-1
+				|	|---/sample-2
+				|
+				|----/level-2
+					|---/chain-1
+					|	|---/sample-1
+					|	|---/sample-2
+					|
+					|---/chain-2
+						|---/sample-1
+						|---/sample-2
+
+SubSetInfinity:
+
+/2026-01-01-00-00-01-SubSetInfinity
+				|----/level-1
+				|	|---/sample-1
+				|	|---/sample-2
+				|
+				|----/level-2
+					|---/batch-1
+					|	|---/sample-1
+					|	|---/sample-2
+					|
+					|---/batch-2
+						|---/sample-1
+						|---/sample-2
+
+
+
+
+SubSetInfinityAdaptive:
+
+/2026-01-01-00-00-01-SubSetInfinityAdaptive
+					|----/level-1
+					|	|---/sample-1
+					|	|---/sample-2
+					|
+					|----/level-2
+						|---/batch-1
+						|	|---/sample-1
+						|	|---/sample-2
+						|
+						|---/batch-2
+							|---/sample-1
+							|---/sample-2
+
+
+
+
+
+
+

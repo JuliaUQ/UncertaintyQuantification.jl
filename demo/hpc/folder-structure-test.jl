@@ -45,28 +45,20 @@ end
 
 # --- Simulation auswählen (jeweils eine Zeile aktivieren) ---
 
-# MonteCarlo
-# sim = MonteCarlo(100)
-
-# LineSampling
-# sim = LineSampling(10)
-
-# AdvancedLineSampling
-sim = AdvancedLineSampling(10)
-
-# FORM
-# sim = FORM()
-
-# ImportanceSampling
-# sim = ImportanceSampling(100)
-
-# RadialBasedImportanceSampling
-# sim = RadialBasedImportanceSampling(100)
+sims = [
+        # MonteCarlo(100),
+        # LineSampling(10),
+        # AdvancedLineSampling(10),
+        # FORM(),
+        # ImportanceSampling(100),
+        # RadialBasedImportanceSampling(100),
+        SubSetSimulation(30, 0.1, 10, Normal()),
+        SubSetInfinity(30, 0.1, 10, 0.5),
+        SubSetInfinityAdaptive(30, 0.1, 10, 1)
+        ]
 
 
-# sim = SubSetSimulation(30, 0.1, 10, Normal())
-# sim = SubSetInfinity(30, 0.1, 10, 0.5)
-# sim = SubSetInfinityAdaptive(30, 0.1, 10, 1)
-
-@time pf, σ, samples = probability_of_failure(ext, limitstate, [x, y], sim)
-println("Probability of failure: $pf")
+for sim in sims
+    @time pf, σ, samples = probability_of_failure(ext, limitstate, [x, y], sim)
+    println("Probability of failure: $pf")
+end
