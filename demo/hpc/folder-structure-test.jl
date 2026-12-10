@@ -52,10 +52,10 @@ end
 # sim = LineSampling(10)
 
 # AdvancedLineSampling
-# sim = AdvancedLineSampling(10)
+sim = AdvancedLineSampling(10)
 
 # FORM
-sim = FORM()
+# sim = FORM()
 
 # ImportanceSampling
 # sim = ImportanceSampling(100)
@@ -64,9 +64,7 @@ sim = FORM()
 # sim = RadialBasedImportanceSampling(100)
 
 
-
-
-#sim = SubSetSimulation(30, 0.1, 10, Normal())
+# sim = SubSetSimulation(30, 0.1, 10, Normal())
 # sim = SubSetInfinity(30, 0.1, 10, 0.5)
 # sim = SubSetInfinityAdaptive(30, 0.1, 10, 1)
 

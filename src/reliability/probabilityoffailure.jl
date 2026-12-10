@@ -93,7 +93,7 @@ function probability_of_failure(
             inputs,
             sns_zero_point(inputs),
             :performance;
-            sim_folder=sim_folder,
+            sim_folder = sim_folder,
         )
     end
 
@@ -151,7 +151,7 @@ function probability_of_failure(
                 DataFrames.hcat!(linesample, sample(deterministic_inputs, 1))
             end
             to_physical_space!(inputs, linesample)
-            evaluate!(models, linesample; sim_folder = sim_folder, sample_folder = "line-$i-beta-$β")
+            evaluate!(models, linesample; sim_folder = sim_folder, sample_folder = "line-$i-beta-$β", add_num = false)
             append!(samples, linesample)
             return performance(linesample)
         end
@@ -251,7 +251,7 @@ function probability_of_failure(
     end
 
     if iszero(sim.β)
-        _, β, _, _ = probability_of_failure(models, performance, inputs, FORM(); sim_folder=sim_folder)
+        _, β, _, _ = probability_of_failure(models, performance, inputs, FORM(); sim_folder = sim_folder)
         sim.β = β
     end
 

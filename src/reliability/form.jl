@@ -37,9 +37,9 @@ function probability_of_failure(
         performance::Function,
         inputs::Union{Vector{<:UQInput}, UQInput},
         sim::FORM;
-        sim_folder=""
+        sim_folder = ""
     )
-    sim_folder = joinpath(sim_folder,string(Dates.format(now(), "YYYY-mm-dd-HH-MM-SS"), "-", string(typeof(sim))))
+    sim_folder = joinpath(sim_folder, string(Dates.format(now(), "YYYY-mm-dd-HH-MM-SS"), "-", string(typeof(sim))))
     models, inputs = wrap.([models, inputs])
 
     if isimprecise(inputs, models)
@@ -62,12 +62,13 @@ function probability_of_failure(
     for it in 1:(sim.n)
         sns[1, random_names] .= y
 
-        H = gradient_in_standard_normal_space(G, inputs, sns, :performance; fdm = sim.fdm, sim_folder=sim_folder)
+        H = gradient_in_standard_normal_space(G, inputs, sns, :performance; fdm = sim.fdm, sim_folder = sim_folder)
 
         H = map(n -> H[n], random_names)
-
+        @show sim.n
+        break
         to_physical_space!(inputs, sns)
-        evaluate!(G, sns; sim_folder = sim_folder, sample_folder = "sample-$(lpad(it, ndigits(sim.n), "0"))")
+        evaluate!(G, sns; sim_folder = sim_folder, sample_folder = "sample-$(lpad(it, ndigits(sim.n), "0"))", add_num = false)
 
         h = sns[1, :performance]
 
