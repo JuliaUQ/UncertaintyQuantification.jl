@@ -1,7 +1,10 @@
 name = "UncertaintyQuantification"
 uuid = "7183a548-a887-11e9-15ce-a56ab60bad7a"
 version = "0.15.0"
-authors = ["Jasper Behrensdorf <behrensdorf@irz.uni-hannover.de>", "Ander Gray <ander.gray@polytechnique.edu>"]
+authors = [
+    "Jasper Behrensdorf <behrensdorf@irz.uni-hannover.de>",
+    "Ander Gray <ander.gray@polytechnique.edu>",
+]
 
 [workspace]
 projects = ["docs", "test"]
@@ -20,6 +23,7 @@ Dierckx = "39dd38d3-220a-591b-8e3c-4c3a8c710a94"
 DifferentiationInterface = "a0c0ee7d-e4b9-4e03-894e-1c5f64a51d63"
 Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
 Distributions = "31c24e10-a181-5473-b8eb-7969acd0382f"
+Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 FastGaussQuadrature = "442a2c76-b920-505d-bb47-c5924d526838"
 FiniteDifferences = "26cc04aa-876d-5657-8c51-4c34ba976000"
 Format = "1fa38f19-a742-5d3f-a2b9-30dd87b9d5f8"
@@ -57,6 +61,7 @@ Dierckx = "0.5"
 DifferentiationInterface = "0.7"
 Distributed = "1.10"
 Distributions = "0.24, 0.25"
+Enzyme = "0.13.223"
 FastGaussQuadrature = "0.4, 0.5, 1"
 FiniteDifferences = "0.12"
 Format = "1.3"

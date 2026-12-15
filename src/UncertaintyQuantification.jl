@@ -10,6 +10,7 @@ using Dates
 using Dierckx
 using DifferentiationInterface
 using Distributed
+using Enzyme
 using FastGaussQuadrature
 using FiniteDifferences
 using Format
@@ -286,4 +287,6 @@ include("sensitivity/sobolindices.jl")
 include("util/imprecise.jl")
 
 include("plotting/plot_recipes.jl")
+
+
 end

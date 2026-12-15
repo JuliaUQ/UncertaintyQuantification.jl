@@ -3,7 +3,8 @@ function gradient(
         inputs::Union{Symbol, Vector{Symbol}},
         df::DataFrame,
         output::Symbol;
-        backend::AbstractADType = any(isa.(wrap(models), ExternalModel)) ? AutoFiniteDiff() : AutoMooncake()
+        backend::AbstractADType = any(isa.(wrap(models), ExternalModel)) ? AutoFiniteDiff() : AutoEnzyme(; function_annotation = Enzyme.Duplicated)
+
     )
     models = wrap(models)
     inputs = wrap(inputs)
@@ -23,6 +24,8 @@ function gradient(
         x = collect(row[inputs])
         c = Constant.(collect(row[constants]))
 
+        Enzyme.API.strictAliasing!(false)
+
         g = DifferentiationInterface.gradient(f, backend, x, c...)
         out[i, inputs] .= g
     end
@@ -39,7 +42,8 @@ function gradient_in_standard_normal_space(
         inputs::Union{UQInput, Vector{<:UQInput}},
         df::DataFrame,
         output::Symbol;
-        backend::AbstractADType = any(isa.(wrap(models), ExternalModel)) ? AutoFiniteDiff() : AutoMooncake()
+        backend::AbstractADType = any(isa.(wrap(models), ExternalModel)) ? AutoFiniteDiff() : AutoEnzyme(; function_annotation = Enzyme.Duplicated)
+
     )
 
     models = wrap(models)
@@ -61,6 +65,8 @@ function gradient_in_standard_normal_space(
     for (i, row) in enumerate(eachrow(df))
         x = collect(row[input_names])
         c = Constant.(collect(row[constants]))
+        Enzyme.API.strictAliasing!(false)
+
         g = DifferentiationInterface.gradient(f, backend, x, c...)
         out[i, input_names] .= g
     end

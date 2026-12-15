@@ -15,7 +15,8 @@ struct FORM <: AbstractSimulation
     function FORM(
             n::Integer = 10,
             tol::Real = 1.0e-3;
-            backend::AbstractADType = AutoMooncake(),
+            backend::AbstractADType = AutoEnzyme(; function_annotation = Enzyme.Duplicated)
+            ,
         )
         return new(n, tol, backend)
     end
