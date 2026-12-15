@@ -48,7 +48,7 @@ function probability_of_failure(
     if isempty(sim.direction)
         sim.direction = gradient_in_standard_normal_space(
             [wrap(models)..., Model(x -> -1 * performance(x), :performance)],
-            inputs,
+            filter(i -> isa(RandomUQInput), inputs),
             sns_zero_point(inputs),
             :performance,
         )
@@ -85,17 +85,17 @@ function probability_of_failure(
         error("You must use DoubleLoop or RandomSlicing with imprecise inputs or models.")
     end
 
+    random_inputs = filter(i -> isa(i, RandomUQInput), inputs)
+    deterministic_inputs = filter(i -> isa(i, DeterministicUQInput), inputs)
+
     if isempty(sim.direction)
         sim.direction = gradient_in_standard_normal_space(
             [wrap(models)..., Model(x -> -1 * performance(x), :performance)],
-            inputs,
+            random_inputs,
             sns_zero_point(inputs),
             :performance,
         )
     end
-
-    random_inputs = filter(i -> isa(i, RandomUQInput), inputs)
-    deterministic_inputs = filter(i -> isa(i, DeterministicUQInput), inputs)
 
     n_rv = count_rvs(random_inputs)
     rv_names = names(random_inputs)

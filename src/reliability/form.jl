@@ -62,7 +62,10 @@ function probability_of_failure(
     for it in 1:(sim.n)
         sns[1, random_names] .= y
 
-        H = gradient_in_standard_normal_space(G, inputs, sns, :performance; backend = sim.backend)
+        H = gradient_in_standard_normal_space(
+            G, random_inputs
+            , sns, :performance; backend = sim.backend
+        )
 
         H = collect(H[random_names])
 
