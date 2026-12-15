@@ -46,7 +46,8 @@ function probability_of_failure(
     end
 
     # create reference point in standard normal space origin
-    random_names = names(filter(i -> isa(i, RandomUQInput), inputs))
+    random_inputs = filter(i -> isa(i, RandomUQInput), inputs)
+    random_names = names(random_inputs)
     y::Vector{Float64} = zeros(length(random_names))
 
     G = [models..., Model(performance, :performance)]
