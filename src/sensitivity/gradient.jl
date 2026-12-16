@@ -55,19 +55,21 @@ function gradient_in_standard_normal_space(
 
     out = copy(df[:, input_names])
 
-    function f(x, c...)
+    function f(x, fixed_inputs, c...)
         r = DataFrame([input_names..., constants...] .=> [x..., collect(c)...])
-        to_physical_space!(inputs, r)
+        to_physical_space!(fixed_inputs, r)
         evaluate!(models, r)
         return only(r[1, output])
     end
+
 
     for (i, row) in enumerate(eachrow(df))
         x = collect(row[input_names])
         c = Constant.(collect(row[constants]))
         Enzyme.API.strictAliasing!(false)
 
-        g = DifferentiationInterface.gradient(f, backend, x, c...)
+        g = DifferentiationInterface.gradient(f, backend, x, Constant(inputs), c...)
+
         out[i, input_names] .= g
     end
 
