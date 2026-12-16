@@ -3,8 +3,10 @@ function gradient(
         inputs::Union{Symbol, Vector{Symbol}},
         df::DataFrame,
         output::Symbol;
-        backend::AbstractADType = any(isa.(wrap(models), ExternalModel)) ? AutoFiniteDiff() : AutoEnzyme(; function_annotation = Enzyme.Duplicated)
-
+        backend::AbstractADType = any(isa.(wrap(models), ExternalModel)) ? AutoFiniteDiff() : AutoEnzyme(
+                mode = Enzyme.set_runtime_activity(Enzyme.Reverse),
+                function_annotation = Enzyme.Duplicated,
+            )
     )
     models = wrap(models)
     inputs = wrap(inputs)
@@ -42,8 +44,10 @@ function gradient_in_standard_normal_space(
         inputs::Union{UQInput, Vector{<:UQInput}},
         df::DataFrame,
         output::Symbol;
-        backend::AbstractADType = any(isa.(wrap(models), ExternalModel)) ? AutoFiniteDiff() : AutoEnzyme(; function_annotation = Enzyme.Duplicated)
-
+        backend::AbstractADType = any(isa.(wrap(models), ExternalModel)) ? AutoFiniteDiff() : AutoEnzyme(
+                mode = Enzyme.set_runtime_activity(Enzyme.Reverse),
+                function_annotation = Enzyme.Duplicated,
+            )
     )
 
     models = wrap(models)

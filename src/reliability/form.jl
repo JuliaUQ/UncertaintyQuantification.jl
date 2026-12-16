@@ -15,8 +15,10 @@ struct FORM <: AbstractSimulation
     function FORM(
             n::Integer = 10,
             tol::Real = 1.0e-3;
-            backend::AbstractADType = AutoEnzyme(; function_annotation = Enzyme.Duplicated)
-            ,
+            backend::AbstractADType = AutoEnzyme(
+                mode = Enzyme.set_runtime_activity(Enzyme.Reverse),
+                function_annotation = Enzyme.Duplicated,
+            )
         )
         return new(n, tol, backend)
     end
