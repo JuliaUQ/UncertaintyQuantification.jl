@@ -188,7 +188,7 @@ end
 
 
 """
-    kucherenkoindices(df::DataFrame, output_symbol::Symbol; min_bin_sample=nothing, min_bin_sample_multi_dims::Int=25)
+    kucherenkoindices(df::DataFrame, output_symbol::Symbol; min_bin_sample = nothing, min_bin_sample_multi_dims::Int = 25)
 
 Estimates Kucherenko indices from samples you already have, without evaluating a model again.
 Every column of `df` except `output_symbol` is treated as an input. The conditional
