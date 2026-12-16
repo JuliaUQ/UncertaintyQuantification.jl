@@ -119,17 +119,20 @@ function condition(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, ex
     copula_cond = nothing
     marginals_cond = nothing
 
-    if hasproperty(Dc, :C)
+    # For Uniform marginals Copulas returns a bare distortion on [0, 1] (it assumes Uniform(0, 1)).
+    # Wrapping it with the original marginal maps conditional draws back onto the marginal's support.
+    if Dc isa Copulas.SklarDist
+        # two or more free variables: conditional copula + conditional marginals
         copula_cond = Dc.C
-        if hasproperty(Dc, :m)
-            marginals_cond = Dc.m
-        end
-    elseif hasproperty(Dc, :X)
-        copula_cond = Dc.X
-    elseif Distributions.isa(Dc, Union{Distributions.UnivariateDistribution, Distributions.ContinuousUnivariateDistribution})
-        copula_cond = Dc
+        marginals_cond = [
+            Dc.m[k] isa Copulas.Distortion ? Copulas.DistortedDist(Dc.m[k], dists[uncond_indices[k]]) : Dc.m[k]
+                for k in eachindex(uncond_indices)
+        ]
+    elseif Dc isa Distributions.UnivariateDistribution
+        # exactly 1 free variable: Dc is already the conditional marginal
+        copula_cond = Dc isa Copulas.Distortion ? Copulas.DistortedDist(Dc, dists[uncond_indices[1]]) : Dc
     else
-        error("Cannot extract copula from conditioned distribution of type $(typeof(Dc)); unknown type")
+        error("Cannot extract conditional distribution from type $(typeof(Dc))")
     end
 
     # build conditional JointDistribution if there are unconditioned variables
