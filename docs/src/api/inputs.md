@@ -35,6 +35,8 @@ UncertaintyQuantification.meanvarminmax_cdf
 UncertaintyQuantification.meanvarminmax_quantile
 sample(rv::RandomVariable, n::Integer=1)
 sample(inputs::Vector{<:UQInput}, n::Integer=1)
+sample(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, existing_samples::DataFrame)
+UncertaintyQuantification.condition
 GaussianMixtureModel
 isdistributionfree(i::UQInput)
 isdistributionfree(inputs::AbstractVector{<:UQInput})

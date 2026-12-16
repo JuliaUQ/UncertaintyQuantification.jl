@@ -4,10 +4,16 @@ const _kucherenko_table_header = [
 ]
 
 """
-- `models::Vector{<:UQModel}`: Vector of UQ models to evaluate
-- `inputs::Vector{<:UQInput}`: Vector of input distributions
-- `output::Symbol`: Output quantity name
-- `sim::AbstractMonteCarlo`: == N : Total MC samples = N*(2M+1)
+    kucherenkoindices(models::Vector{<:UQModel}, inputs::Vector{<:UQInput}, output::Symbol, sim::AbstractMonteCarlo)
+
+Computes first order and total effect Kucherenko indices for `output`. Unlike Sobol indices
+these also work for dependent inputs, e.g. variables in a `JointDistribution`.
+
+The conditional samples are drawn from the joint distribution, so with `N` samples in `sim`
+and `M` random variables the models are evaluated `N * (2M + 1)` times.
+Returns a `DataFrame` with the columns `Variables`, `FirstOrder` and `TotalEffect`.
+
+Based on Kucherenko et al. (2012), doi:10.1016/j.cpc.2011.12.020.
 """
 function kucherenkoindices(
         models::Vector{<:UQModel},
@@ -99,10 +105,10 @@ function kucherenkoindices(
 end
 
 """
-- `models::Vector{<:UQModel}`: Vector of UQ models to evaluate
-- `inputs::Vector{<:UQInput}`: Vector of input distributions
-- `outputs::Vector{Symbol}`: Vector of output quantity names
-- `sim::AbstractMonteCarlo`:  == N : Total MC samples = N*(2M+1)
+    kucherenkoindices(models::Vector{<:UQModel}, inputs::Vector{<:UQInput}, outputs::Vector{Symbol}, sim::AbstractMonteCarlo)
+
+Same as above, but for several outputs at once. Returns a `Dict` that maps each output name
+to its `DataFrame` of indices.
 """
 function kucherenkoindices(
         models::Vector{<:UQModel},
@@ -182,10 +188,19 @@ end
 
 
 """
-- `df::DataFrame`: DataFrame containing the input samples and output samples; Input variable columns should be all columns except the one specified in `result`
-- `output_symbol::Symbol`: Name of the output variable in the DataFrame
-- `min_bin_sample::Int=25`: Minimum samples per bin for 1 dimension for conditioning; Recommended amount is at least 25 samples per bin with bin amount around 100
-- `min_bin_sample_multi_dims::Int=25`: Minimum samples per bin-dimension in multiple dimensions for conditioning; Recommended amount is about 10-25 samples per bin
+    kucherenkoindices(df::DataFrame, output_symbol::Symbol; min_bin_sample=nothing, min_bin_sample_multi_dims::Int=25)
+
+Estimates Kucherenko indices from samples you already have, without evaluating a model again.
+Every column of `df` except `output_symbol` is treated as an input. The conditional
+expectations are approximated by sorting the samples into bins.
+
+- `min_bin_sample`: minimum number of samples per bin in one dimension. By default about
+  100 bins are used, with at least 25 samples each.
+- `min_bin_sample_multi_dims`: minimum number of samples per bin when binning over several
+  dimensions (for the total effect). Around 10 to 25 works well.
+
+This creates a good general idea with low amounts of samples but requires a lot of samples to converge to accurate numbers, so prefer the Monte Carlo version if you can
+evaluate the model.
 """
 function kucherenkoindices(df::DataFrame, output_symbol::Symbol; min_bin_sample = nothing, min_bin_sample_multi_dims::Int = 25)
     X, Y = Matrix(df[:, Not(output_symbol)]), Vector(df[:, output_symbol])

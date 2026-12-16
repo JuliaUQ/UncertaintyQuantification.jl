@@ -91,6 +91,20 @@ function sample(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}, n::
     return DataFrame(permutedims(rand(jd.d, n)), jd.m)
 end
 
+"""
+    condition(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, existing_sample::DataFrameRow)
+
+Conditions the joint distribution on the values in `existing_sample`. Columns that are not part
+of `jd` are ignored, but at least one variable of `jd` has to be present.
+
+Returns a vector of inputs: a `JointDistribution` of the remaining variables (if there are any)
+followed by a `Parameter` for every fixed variable. P-box marginals are not supported.
+
+```julia
+jd = JointDistribution(GaussianCopula([1 0.8; 0.8 1]), [RandomVariable(Normal(), :x), RandomVariable(Normal(), :y)])
+UncertaintyQuantification.condition(jd, DataFrame(x = [0.5])[1, :])  # [JointDistribution over :y, Parameter(0.5, :x)]
+```
+"""
 function condition(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, existing_sample::DataFrameRow)
     dists, rv_names = ([rv.dist for rv in jd.m], [rv.name for rv in jd.m])
 
@@ -162,6 +176,20 @@ function condition(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, ex
     return inputs
 end
 
+"""
+    sample(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, existing_samples::DataFrame)
+
+Conditional sampling. For every row of `existing_samples` the variables of `jd` that are given in
+that row are kept fixed and the remaining ones are drawn from the conditional distribution
+(see [`UncertaintyQuantification.condition`](@ref)). Columns that don't belong to `jd` are copied over as they are.
+
+Returns a `DataFrame` with one row per row of `existing_samples`.
+
+```julia
+jd = JointDistribution(GaussianCopula([1 0.8; 0.8 1]), [RandomVariable(Normal(), :x), RandomVariable(Normal(), :y)])
+sample(jd, DataFrame(x = [0.25, 0.5]))  # x is kept, y is sampled given x
+```
+"""
 function sample(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable}, existing_samples::DataFrame)
     dist, rv_names = ([rv.dist for rv in jd.m], [rv.name for rv in jd.m])
 
