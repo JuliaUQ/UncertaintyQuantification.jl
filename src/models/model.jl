@@ -31,12 +31,15 @@ end
 
 function evaluate!(models::Vector{<:UQModel}, df::DataFrame)
     # use same working directory for all external models
-    datetime = Dates.format(now(), "YYYY-mm-dd-HH-MM-SS")
-    for m in models
-        if isa(m, ExternalModel)
-            evaluate!(m, df; datetime = datetime)
+    datetime = nothing
+    for model in models
+        if model isa ExternalModel
+            if isnothing(datetime)
+                datetime = Dates.format(now(), "YYYY-mm-dd-HH-MM-SS")
+            end
+            evaluate!(model, df; datetime)
         else
-            evaluate!(m, df)
+            evaluate!(model, df)
         end
     end
     return nothing

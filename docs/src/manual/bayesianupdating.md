@@ -352,21 +352,32 @@ Transport maps establish a deterministic coupling between a simple reference dis
 
 The map coefficients are determined by minimizing the Kullback-Leibler (KL) divergence between the transport map approximation and the true posterior. For detailed information on transport map theory, construction methods, and general usage, see [Transport Maps](@ref transport_map_manual).
 
-For Bayesian updating with transport maps, create a [`TransportMapBayesian`](@ref) object that combines:
+Create a [`TransportMap`](@ref) method from a
+[`TransportMaps.PolynomialMap`](https://juliauq.github.io/TransportMaps.jl/stable/api/maps#TransportMaps.PolynomialMap)
+and pass it to `bayesianupdating(prior, likelihood, method, models)`. The prior
+can be a [`JointDistribution`](@ref) or a vector of independent random variables.
+Models are optional and can be supplied individually or as a vector.
 
-- `prior`: The prior distribution over parameters given as a `Vector{RandomVariable}`
-- `transportmap`: A polynomial map structure (e.g., [`TransportMaps.PolynomialMap`](https://juliauq.github.io/TransportMaps.jl/stable/api/maps#TransportMaps.PolynomialMap))
-- `quadrature`: A quadrature scheme for KL divergence evaluation (see [TransportMaps.jl: Quadrature methods](https://juliauq.github.io/TransportMaps.jl/stable/Manuals/quadrature_methods))
+With the default `transform_marginals = true`, a `TransportMaps.MarginalMap` sends
+standard-normal prior coordinates to the independent continuous prior marginals.
+The model and likelihood are evaluated in physical coordinates. The fitted
+correction is then composed with the marginal map to produce the physical
+posterior. The correction's input reference can be Normal or Uniform. The
+default sparse Smolyak quadrature adapts to the reference. To choose another
+rule, supply quadrature to `TransportMap`, such as `GaussHermiteWeights(order, map)`
+for Normal or `GaussLegendreWeights(order, map)` for Uniform.
 
-By default, the prior is transformed to standard normal for improved numerical conditioning.
-
-Pass the [`TransportMapBayesian`](@ref) object to [`bayesianupdating`](@ref) along with the log-likelihood function and any required models to optimize the map coefficients. The resulting optimized [`TransportMap`](@ref) can then:
+The resulting [`JointDistribution`](@ref) can then:
 
 - Generate samples from the posterior by mapping from the reference space
 - Evaluate the posterior probability density function
 - Provide an analytical approximation of the posterior (unlike sampling methods)
 
-Optional settings include custom prior functions, gradient estimation methods via `DifferentiationInterface.jl`, and optimizers from `Optim.jl`.
+Pass `optimizer`, `optim_options`, `gradient`, `islog`, and `transform_marginals`
+as keywords to [`TransportMap`](@ref). For example,
+`TransportMap(map, quadrature; transform_marginals = false)` fits a joint
+prior directly in physical space. Set `islog = false` for a likelihood that
+returns densities. The prior always uses its log density.
 
 The following example demonstrates Bayesian updating with transport maps using the same banana-shaped posterior as in [Map Construction from Target Density](@ref):
 
@@ -387,13 +398,10 @@ loglikelihood =
 pm = PolynomialMap(2, 2)
 
 # Define 2D quadrature using Gauss-Hermite with 3 points per dimension
-quad = GaussHermiteWeights(3, 2)
-
-# Create the TransportMapBayesian object
-tm = TransportMapBayesian(prior, pm, quad)
+quad = GaussHermiteWeights(3, pm)
 
 # Perform Bayesian updating to optimize the map coefficients
-tm_opt = bayesianupdating(loglikelihood, UQModel[], tm)
+tm_opt = bayesianupdating(prior, loglikelihood, TransportMap(pm, quad))
 
 # Generate samples from the posterior
 samples = sample(tm_opt, 1000)
