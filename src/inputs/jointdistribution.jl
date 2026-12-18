@@ -24,7 +24,7 @@ or a multivariate distribution and a vector of variable names.
 
 ```jldoctest
 julia> JointDistribution(GaussianCopula([1.0 0.71; 0.71 1.0]), [RandomVariable(Normal(), :x), RandomVariable(Uniform(), :y)])
-JointDistribution{GaussianCopula{2, Matrix{Float64}}, RandomVariable}(GaussianCopula{2, Matrix{Float64}}(Σ = [1.0 0.71; 0.71 1.0])), RandomVariable{<:UnivariateDistribution}[RandomVariable{Normal{Float64}}(Normal(0.0, 1.0), :x), RandomVariable{Uniform{Float64}}(Uniform(0.0, 1.0), :y)])
+JointDistribution{GaussianCopula{2, Float64}, RandomVariable}(GaussianCopula{2, Float64}(Σ = [1.0 0.71; 0.71 1.0])), RandomVariable{<:UnivariateDistribution}[RandomVariable{Normal{Float64}}(Normal(0.0, 1.0), :x), RandomVariable{Uniform{Float64}}(Uniform(0.0, 1.0), :y)])
 ```
 
 ```jldoctest
