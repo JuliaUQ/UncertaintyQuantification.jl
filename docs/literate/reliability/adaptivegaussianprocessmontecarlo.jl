@@ -69,7 +69,7 @@ optimized after each enrichment.
 ===#
 
 #md using Random #hide
-#md Random.seed!(67) #hide
+#md Random.seed!(123) #hide
 akmcs = AdaptiveGaussianProcessMonteCarlo(
     1_000_000,
     QuasiMonteCarloSampling(10, LatinHypercubeSample()),
