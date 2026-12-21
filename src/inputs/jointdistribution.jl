@@ -33,8 +33,10 @@ JointDistribution{IndependentCopula{2}, RandomVariable}(IndependentCopula(), Ran
 ```
 
 ```jldoctest
-julia> JointDistribution(MultivariateNormal([1.0 0.71; 0.71 1.0]), [:x, :y])
-JointDistribution{MultivariateDistribution, Symbol}(MvNormal(Zeros(2), [1.0 0.71; 0.71 1.0]), [:x, :y])
+julia> jd = JointDistribution(MultivariateNormal([1.0 0.71; 0.71 1.0]), [:x, :y]);
+
+julia> names(jd) == [:x, :y]
+true
 ```
 """
 struct JointDistribution{
@@ -67,7 +69,7 @@ struct JointDistribution{
         if unique(m) != m
             throw(ArgumentError("Marginal names must be unique."))
         end
-        return new{MultivariateDistribution, Symbol}(d, m)
+        return new{typeof(d), Symbol}(d, m)
     end
 end
 
@@ -122,20 +124,70 @@ function to_standard_normal_space!(
     return nothing
 end
 
-function to_standard_normal_space!(jd::JointDistribution{D, M}, df::DataFrame) where {D, M}
-    if isa(jd.d, AbstractTransportMap)
-        return to_standard_normal_space!(jd.d, df)
+"""
+    to_standard_normal_space!(jd::JointDistribution{<:TransportMapDistribution, Symbol}, df::DataFrame)
+
+Transform the named physical-space columns of `df` to independent standard-normal
+coordinates, converting from the map's native reference when needed.
+"""
+function to_standard_normal_space!(
+        jd::JointDistribution{<:TransportMapDistribution, Symbol}, df::DataFrame
+    )
+    map = jd.d.map
+    Z = if TransportMaps.forwarddirection(map) == :target
+        TransportMaps.inverse(map, Matrix(df[!, names(jd)]))
     else
-        return error("Cannot map $(typeof(jd.d)) to standard normal space.")
+        TransportMaps.evaluate(map, Matrix(df[!, names(jd)]))
+    end
+    # transform reference to standard normal with helper functions
+    Z = _to_standard_normal(TransportMaps._reference_marginal(map), Z)
+    for (name, col) in zip(names(jd), eachcol(Z))
+        df[!, name] = copy(col)
+    end
+    return nothing
+end
+
+"""
+    to_physical_space!(jd::JointDistribution{<:TransportMapDistribution, Symbol}, df::DataFrame)
+
+Transform the named standard-normal columns of `df` to physical coordinates.
+"""
+function to_physical_space!(
+        jd::JointDistribution{<:TransportMapDistribution, Symbol}, df::DataFrame
+    )
+    X = _transport_to_physical(jd.d.map, Matrix(df[!, names(jd)]))
+    for (name, col) in zip(names(jd), eachcol(X))
+        df[!, name] = copy(col)
+    end
+    return nothing
+end
+
+function _transport_to_physical(map, Z)
+    reference = TransportMaps._reference_marginal(map)
+    U = _from_standard_normal(reference, Z)
+    return _reference_to_physical(map, U)
+end
+
+function _reference_to_physical(map, U)
+    if TransportMaps.forwarddirection(map) == :target
+        return TransportMaps.evaluate(map, U)
+    else
+        return TransportMaps.inverse(map, U)
     end
 end
 
-function to_physical_space!(jd::JointDistribution{D, M}, df::DataFrame) where {D, M}
-    if isa(jd.d, AbstractTransportMap)
-        return to_physical_space!(jd.d, df)
-    else
-        return error("Cannot map $(typeof(jd.d)) to physical space.")
-    end
+# helper functions for transforming between arbitrary reference and standard normal
+_to_standard_normal(reference::Normal, Z) = (Z .- mean(reference)) ./ std(reference)
+_from_standard_normal(reference::Normal, Z) = mean(reference) .+ std(reference) .* Z
+_to_standard_normal(reference, Z) = _marginal_transform.(Normal(), reference, Z)
+_from_standard_normal(reference, Z) = _marginal_transform.(reference, Normal(), Z)
+
+function to_standard_normal_space!(jd::JointDistribution, df::DataFrame)
+    return error("Cannot map $(typeof(jd.d)) to standard normal space.")
+end
+
+function to_physical_space!(jd::JointDistribution, df::DataFrame)
+    return error("Cannot map $(typeof(jd.d)) to physical space.")
 end
 
 function names(jd::JointDistribution{<:Copulas.Copula, <:RandomVariable})
@@ -201,6 +253,64 @@ end
 minimum(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = minimum(jd.d)
 
 maximum(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = maximum(jd.d)
+
+function _transport_bounds(bound, map::TransportMaps.AbstractTransportMap)
+    layers = map isa ComposedMap ? map.layers : (map,)
+    terminal = last(layers)
+    if terminal isa MarginalMap && TransportMaps.forwarddirection(map) == :target
+        return bound.(terminal.marginals)
+    end
+
+    reference = TransportMaps._reference_marginal(map)
+    d = numberdimensions(map)
+    endpoint = bound(reference)
+    if isinf(endpoint)
+        return fill(endpoint, d)
+    elseif d == 1
+        return vec(_reference_to_physical(map, fill(endpoint, 1, 1)))
+    end
+
+    # Triangular maps are monotone only in each component's own coordinate.
+    affine = all(layers) do layer
+        if layer isa TransportMaps.PolynomialMap
+            return all(component -> TransportMaps.degree(component) <= 1, layer.components)
+        end
+        return layer isa TransportMaps.AbstractLinearMap
+    end
+    if !affine
+        throw(
+            ArgumentError(
+                "Support bounds require an affine map for multidimensional bounded references."
+            )
+        )
+    end
+
+    # Start at the lower corner and move one coordinate at a time to its upper bound.
+    lo, hi = extrema(reference)
+    points = fill(lo, d + 1, d)
+    for i in 1:d
+        points[i + 1, i] = hi
+    end
+    physical = _reference_to_physical(map, points)
+
+    # Each edge contributes independently to the requested affine extremum.
+    origin = physical[1, :]
+    result = copy(origin)
+    for point in eachrow(@view physical[2:end, :])
+        if bound === minimum
+            result .+= min.(point .- origin, 0)
+        else
+            result .+= max.(point .- origin, 0)
+        end
+    end
+    return result
+end
+
+minimum(jd::JointDistribution{<:TransportMapDistribution, Symbol}) =
+    _transport_bounds(minimum, jd.d.map)
+
+maximum(jd::JointDistribution{<:TransportMapDistribution, Symbol}) =
+    _transport_bounds(maximum, jd.d.map)
 
 function insupport(
         jd::JointDistribution{<:MultivariateDistribution, <:Symbol},
