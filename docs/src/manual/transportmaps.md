@@ -93,7 +93,7 @@ Currently available schemes are:
 
 Configure a [`TransportMap`](@ref) and pass it to [`fit!`](@ref).
 The fit updates the map in place and returns a [`JointDistribution`](@ref) backed
-by a `TransportMaps.TransportMapDistribution`. For density fitting, call
+by a [`TransportMaps.TransportMapDistribution`](https://juliauq.github.io/TransportMaps.jl/stable/api/distributions). For density fitting, call
 `fit!(method, target, names)` with these inputs.
 
 - `method` holds the map, quadrature, and optimizer settings. For example, use
