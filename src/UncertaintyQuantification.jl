@@ -18,7 +18,6 @@ using JuMP
 using LinearAlgebra
 using MeshAdaptiveDirectSearch
 using Monomials
-using Mooncake: Mooncake
 using Mustache
 using Optim
 using ParameterHandling

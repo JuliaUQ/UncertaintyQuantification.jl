@@ -14,7 +14,7 @@ The flag `transformprior` specifies whether the prior should be transformed to s
 Alternative constructor
 
 ```julia
-TransportMapBayesian(prior, transportmap, quadrature)  # gradient = AutoMooncake(), optimizer = LBFGS(), optim_options = Optim.Options(), `islog` = true, `transformprior` = true,
+TransportMapBayesian(prior, transportmap, quadrature)  # gradient = AutoEnzyme(), optimizer = LBFGS(), optim_options = Optim.Options(), `islog` = true, `transformprior` = true,
 ```
 
 # References
@@ -105,8 +105,8 @@ function setupoptimizationproblem(
         isa(tm.gradient, Function) ||
             isa(tm.gradient, AutoFiniteDiff) ||
             isa(tm.gradient, AutoFiniteDifferences) ||
-            isa(tm.gradient, AutoMooncake)
-    ) "Unsupported gradient. Supported are: AutoFiniteDiff, AutoFiniteDifferences, AutoMooncake or custom function."
+            isa(tm.gradient, AutoEnzyme)
+    ) "Unsupported gradient. Supported are: AutoFiniteDiff, AutoFiniteDifferences, AutoEnzyme or custom function."
 
     logprior = if tm.islog
         df -> prior(df)
@@ -262,7 +262,7 @@ function bayesianupdating(
     return mapfromdensity(tm, target)
 end
 
-# Helper functions to enable auto-diff with Mooncake
+# Helper functions to enable auto-diff with Enzyme
 _evaluate!(m::UQModel, df::DataFrame) = evaluate!(m, df)
 _evaluate!(m::ExternalModel, df::DataFrame) = evaluate!(m, df)
 

@@ -4,7 +4,7 @@ abstract type AbstractHyperparameterOptimization end
     MaximumLikelihoodEstimation(
         optimizer = LBFGS(),
         options = Optim.Options(; iterations = 100, show_trace = false),
-        backend = AutoMooncake();
+        backend = AutoEnzyme();
         restarts = 5,
     )
 
@@ -14,7 +14,7 @@ of a Gaussian process model with random restarts of the optimization.
 # Arguments
 - `optimizer::Union{Optim.ZerothOrderOptimizer, Optim.FirstOrderOptimizer}`: chosen optimizer (default: `LBFGS()`)
 - `options::Optim.Options`: options for the optimizer (default: `Optim.Options(; iterations = 100, show_trace = false)`)
-- `backend::AbstractADType`: automatic differentiation backend (default: `AutoMooncake()`; can be `nothing` when using gradient-free optimization)
+- `backend::AbstractADType`: automatic differentiation backend (default: `AutoEnzyme()`; can be `nothing` when using gradient-free optimization)
 # Keyword Arguments
 - `restarts`: Number of additional randomized optimization runs. Defaults to `5`.
 
@@ -29,7 +29,7 @@ julia> using Optim
 
 julia> MaximumLikelihoodEstimation(Optim.Adam(alpha = 0.01), Optim.Options(; iterations = 1000, show_trace = false))
 MaximumLikelihoodEstimation(Adam{Float64, Float64, Flat}(0.01, 0.9, 0.999, 1.0e-8, Flat()), Optim.Options(x_abstol = 0.0, x_reltol = 0.0, f_abstol = 0.0, f_reltol = 0.0, g_abstol = 1.0e-8, outer_x_abstol = 0.0, outer_x_reltol = 0.0, outer_f_abstol = 0.0, outer_f_reltol = 0.0, outer_g_abstol = 1.0e-8, f_calls_limit = 0, g_calls_limit = 0, h_calls_limit = 0, allow_f_increases = true, allow_outer_f_increases = true, successive_f_tol = 1, iterations = 1000, outer_iterations = 1000, store_trace = false, trace_simplex = false, show_trace = false, extended_trace = false, show_warnings = true, show_every = 1, time_limit = NaN, )
-, ADTypes.AutoMooncake(), 5)
+, ADTypes.AutoEnzyme(), 5)
 ```
 """
 struct MaximumLikelihoodEstimation <: AbstractHyperparameterOptimization
@@ -41,7 +41,7 @@ struct MaximumLikelihoodEstimation <: AbstractHyperparameterOptimization
     function MaximumLikelihoodEstimation(
             optimizer::Union{Optim.ZerothOrderOptimizer, Optim.FirstOrderOptimizer} = LBFGS(),
             options::Optim.Options = Optim.Options(; iterations = 100, show_trace = false),
-            backend::Union{AbstractADType, Nothing} = AutoMooncake();
+            backend::Union{AbstractADType, Nothing} = AutoEnzyme(; function_annotation = Enzyme.Duplicated);
             restarts::Int = 5,
         )
         restarts >= 0 || throw(ArgumentError("restarts must be nonnegative"))
