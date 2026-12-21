@@ -71,8 +71,10 @@ end
     solver = Solver(binary, "radius.jl")
 
     ext = ExternalModel(sourcedir, sourcefile, radius, solver)
-    tm_mooncake = TransportMapBayesian(prior, map, quadrature, AutoMooncake())
-    @test_throws AssertionError bayesianupdating(df -> df.L, [ext], tm_mooncake)
+    tm_enzyme = TransportMapBayesian(prior, map, quadrature, AutoEnzyme())
+    @test_throws AssertionError bayesianupdating(
+        df -> df.L, [ext], tm_enzyme
+    )
 end
 
 @testitem "TM BMU - Transformations: Show methods" setup = [TMBMU1] begin

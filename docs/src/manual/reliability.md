@@ -429,15 +429,16 @@ The reliability analysis can be written as thus:
 
 In some sense, the two loops from the double-loop method have been reversed, where now the outer-loop handles the random (aleatory) component, and the inner-loop handles the interval propagation (epistemic). Describing the analysis this way essentially gives two separate reliability calculations, with ``\underline{g}`` and ``\overline{g}`` as the two target performance functions. Rosenblatt transformations may be used to associate a standard normal distribution to the copula $C$, and one may then use any standard reliability method to compute the performance bounds.
 
-The software implementation is such that this imprecise reliability method can be coupled to any simulation method (FORM, line sampling, etc.) in a straightforward way. As with the double-loop, one can apply different simulations for each bound if desired.
+The software implementation is such that this imprecise reliability method can be coupled to any simulation method (FORM, line sampling, etc.) in a straightforward way. As with the double-loop, one can apply different simulations for each bound if desired. FORM requires a finite-difference backend (`AutoFiniteDiff` or `AutoFiniteDifferences`) for either bound.
 
 The problem setup for random slicing is identical to that of the double-loop. The only difference is that a [`RandomSlicing`](@ref) instance is passed instead of [`DoubleLoop`](@ref).
 
 Here, the lower bound is again estimated using FORM, while we apply subset simulation to obtain the upper bound. The result for the lower bound matches the analytical solution perfectly. The upper bound is estimated accurately as ``\overline{p}_f \approx 3.884325e-5``. Note, that in addition to the probability of failure, random slicing also returns other outputs of the underlying simulations, such as the coefficient of variation and the evaluated samples for potential post-processing.
 
 ```@example reliability
+     using ADTypes: AutoFiniteDiff
      subset = SubSetSimulation(2000, 0.1, 10, Normal())
-     pf, out_lb, out_ub = probability_of_failure(f, df -> 9 .+ df.f, [x1,x2], RandomSlicing(FORM(), subset))
+     pf, out_lb, out_ub = probability_of_failure(f, df -> 9 .+ df.f, [x1,x2], RandomSlicing(FORM(; backend = AutoFiniteDiff()), subset))
 ```
 
 As outlined by [alvarez2018estimation](@cite), other forms of random-sets can in principle be evaluated with this method, such as possibility distributions [dubois1990consonant](@cite) or general Dempster–Shafer structures [shafer1976mathematical](@cite). However, careful consideration of multivariate extensions of these structures must be taken [schmelzer2023random](@cite). For this reason, we restrict ourselves to distributions, intervals, and p-boxes for the time being.

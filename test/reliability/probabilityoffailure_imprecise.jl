@@ -94,7 +94,26 @@ end
     @test x_ub ≈ [-1, 2]
 end
 
-@testitem "Imprecise Probability of Failure: Random Slicing: P-boxes only" begin
+@testitem "Random Slicing FORM backend validation" setup = [TestSetup] begin
+    finite_diff = FORM(; backend = AutoFiniteDiff())
+    finite_differences = FORM(;
+        backend = AutoFiniteDifferences(;
+            fdm = UncertaintyQuantification.FiniteDifferences.central_fdm(5, 1)
+        )
+    )
+    invalid = FORM(; backend = AutoForwardDiff())
+    mc = MonteCarlo(10)
+
+    @test RandomSlicing(finite_diff).ub.backend isa AutoFiniteDiff
+    @test RandomSlicing(finite_differences, finite_diff).lb.backend isa AutoFiniteDifferences
+    @test RandomSlicing(mc, finite_differences).ub.backend isa AutoFiniteDifferences
+    @test RandomSlicing(finite_diff, mc).ub === mc
+    @test_throws ArgumentError RandomSlicing(FORM())
+    @test_throws ArgumentError RandomSlicing(invalid, mc)
+    @test_throws ArgumentError RandomSlicing(mc, invalid)
+end
+
+@testitem "Imprecise Probability of Failure: Random Slicing: P-boxes only" setup = [TestSetup] begin
     X = RandomVariable(
         ProbabilityBox{Normal}(Dict(:μ => Interval(-1, 1), :σ => Interval(1, 2))), :X
     )
@@ -103,7 +122,7 @@ end
     )
 
     pf, _ = probability_of_failure(
-        UQModel[], df -> 9 .+ df.X .+ df.Y, [X, Y], RandomSlicing(FORM())
+        UQModel[], df -> 9 .+ df.X .+ df.Y, [X, Y], RandomSlicing(FORM(; backend = AutoFiniteDiff()))
     )
 
     pbox_analyt = ProbabilityBox{Normal}(
@@ -131,7 +150,7 @@ end
     jd = JointDistribution(c, [X, Y])
 
     pf, _ = probability_of_failure(
-        UQModel[], df -> 9 .+ df.X .+ df.Y, jd, RandomSlicing(FORM())
+        UQModel[], df -> 9 .+ df.X .+ df.Y, jd, RandomSlicing(FORM(; backend = AutoFiniteDiff()))
     )
 
     pbox_analyt = ProbabilityBox{Normal}(
@@ -143,12 +162,12 @@ end
     @test pf.ub ≈ failure_analty.ub atol = 1.0e-6
 end
 
-@testitem "Imprecise Probability of Failure: Random Slicing: Interval - Distribution" begin
+@testitem "Imprecise Probability of Failure: Random Slicing: Interval - Distribution" setup = [TestSetup] begin
     X = IntervalVariable(-1, 1, :X)
     Y = RandomVariable(Normal(0, 2), :Y)
 
     pf, _ = probability_of_failure(
-        UQModel[], df -> 9 .+ df.X .+ df.Y, [X, Y], RandomSlicing(FORM())
+        UQModel[], df -> 9 .+ df.X .+ df.Y, [X, Y], RandomSlicing(FORM(; backend = AutoFiniteDiff()))
     )
 
     pbox_analyt = ProbabilityBox{Normal}(Dict(:μ => Interval(-1, 1), :σ => 2))
@@ -158,14 +177,14 @@ end
     @test pf.ub ≈ failure_analty.ub atol = 1.0e-6
 end
 
-@testitem "Imprecise Probability of Failure: Random Slicing: P-box - Distribution" begin
+@testitem "Imprecise Probability of Failure: Random Slicing: P-box - Distribution" setup = [TestSetup] begin
     X = RandomVariable(
         ProbabilityBox{Normal}(Dict(:μ => Interval(-1, 1), :σ => Interval(1, 2))), :X
     )
     Y = RandomVariable(Normal(0, 2), :Y)
 
     pf, _ = probability_of_failure(
-        UQModel[], df -> 9 .+ df.X .+ df.Y, [X, Y], RandomSlicing(FORM())
+        UQModel[], df -> 9 .+ df.X .+ df.Y, [X, Y], RandomSlicing(FORM(; backend = AutoFiniteDiff()))
     )
 
     pbox_analyt = ProbabilityBox{Normal}(
@@ -177,12 +196,12 @@ end
     @test pf.ub ≈ cdf(Normal(-1, sqrt(8)), -9) atol = 1.0e-6
 end
 
-@testitem "Imprecise Probability of Failure: Random Slicing: Interval - p-box" begin
+@testitem "Imprecise Probability of Failure: Random Slicing: Interval - p-box" setup = [TestSetup] begin
     X = IntervalVariable(-1, 1, :X)
     Y = RandomVariable(ProbabilityBox{Normal}(Dict(:μ => 0, :σ => Interval(1, 2))), :Y)
 
     pf, _ = probability_of_failure(
-        UQModel[], df -> 9 .+ df.X .+ df.Y, [X, Y], RandomSlicing(FORM())
+        UQModel[], df -> 9 .+ df.X .+ df.Y, [X, Y], RandomSlicing(FORM(; backend = AutoFiniteDiff()))
     )
 
     pbox_analyt = ProbabilityBox{Normal}(Dict(:μ => Interval(-1, 1), :σ => Interval(1, 2)))
@@ -249,7 +268,7 @@ end
 
     pf, x_lb, x_ub = probability_of_failure(
         ipm, df -> 3.0 .- df.y
-        , [x1, x2], RandomSlicing(FORM())
+        , [x1, x2], RandomSlicing(FORM(; backend = AutoFiniteDiff()))
     )
 
     # x1 + x2 ~ N(μ, √2) and failure is x1 + x2 + ϵ > 3, worst/best case at μ + ϵ = ±1.5

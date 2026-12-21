@@ -10,6 +10,7 @@ using Dates
 using Dierckx
 using DifferentiationInterface
 using Distributed
+using Enzyme
 using FastGaussQuadrature
 using FiniteDifferences
 using Format
@@ -17,7 +18,6 @@ using JuMP
 using LinearAlgebra
 using MeshAdaptiveDirectSearch
 using Monomials
-using Mooncake: Mooncake
 using Mustache
 using Optim
 using ParameterHandling
@@ -139,12 +139,10 @@ export AdvancedLineSampling
 export AdaptiveGaussianProcess
 export AdaptiveGaussianProcessMonteCarlo
 export EmpiricalDistribution
-export BackwardFiniteDifferences
 export LinearBasisFunctionModel
 export BinnedData
 export BoxBehnken
 export CentralComposite
-export CentralFiniteDifferences
 export CloughPenzien
 export DeviationNumber
 export DoubleLoop
@@ -156,7 +154,6 @@ export ExpectedImprovement
 export ExpectedImprovementForGlobalFit
 export Extractor
 export FORM
-export ForwardFiniteDifferences
 export FractionalFactorial
 export FullFactorial
 export GaussianMixtureModel
@@ -301,7 +298,6 @@ include("modelupdating/bayesianMAP.jl")
 include("modelupdating/bayesianTM.jl")
 include("modelupdating/bayesianupdating.jl")
 
-include("sensitivity/finitedifferences.jl")
 include("sensitivity/gradient.jl")
 
 include("simulations/doe.jl")
@@ -320,4 +316,6 @@ include("sensitivity/sobolindices.jl")
 include("util/imprecise.jl")
 
 include("plotting/plot_recipes.jl")
+
+
 end

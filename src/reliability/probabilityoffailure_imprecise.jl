@@ -38,6 +38,7 @@ The two simulations can differ in simulation type, complexity, or accuracy setti
 In this approach, the `lb` and `ub` simulation methods generate random intervals from the imprecise variables. These intervals are then propagated through the model via optimisation-based interval propagation, yielding lower and upper bounds on the reliability estimate.
 
 Use `RandomSlicing(sim::AbstractSimulation)` for creating a `RandomSlicing` with same simulation method for both bounds.
+For either bound, `FORM` requires an `AutoFiniteDiff` or `AutoFiniteDifferences` backend.
 
 # References
 
@@ -46,6 +47,15 @@ Use `RandomSlicing(sim::AbstractSimulation)` for creating a `RandomSlicing` with
 struct RandomSlicing
     lb::AbstractSimulation
     ub::AbstractSimulation
+
+    function RandomSlicing(lb::AbstractSimulation, ub::AbstractSimulation)
+        for sim in (lb, ub)
+            if sim isa FORM && !(sim.backend isa Union{AutoFiniteDiff, AutoFiniteDifferences})
+                throw(ArgumentError("FORM in RandomSlicing requires an AutoFiniteDiff or AutoFiniteDifferences backend."))
+            end
+        end
+        return new(lb, ub)
+    end
 end
 
 """

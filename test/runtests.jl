@@ -22,6 +22,7 @@ import UncertaintyQuantification: sample
     using InteractiveUtils
     using Random
     using StatsBase: fit, Histogram, corkendall
+    using Enzyme
 end
 
 @testsnippet QMC begin

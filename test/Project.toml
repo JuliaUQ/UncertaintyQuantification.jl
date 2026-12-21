@@ -5,6 +5,7 @@ Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 Copulas = "ae264745-0b69-425e-9d9d-cf662c5eec93"
 DataFrames = "a93c6f00-e57d-5684-b7b6-d8193f3e46c0"
 Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
+Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
 HCubature = "19dc6840-f33b-545b-b366-655c7e3ffd49"
 InteractiveUtils = "b77e0a4c-d291-57a0-90e8-8db25a27a240"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
@@ -19,8 +20,8 @@ TestItems = "1c621080-faea-4a02-84b6-bbd5e436b8fe"
 TransportMaps = "6fd49bf0-03ac-4dd1-b9b3-42e511274d6e"
 UncertaintyQuantification = "7183a548-a887-11e9-15ce-a56ab60bad7a"
 
-[compat]
-Aqua = "0.8"
-
 [sources]
 UncertaintyQuantification = { path = ".." }
+
+[compat]
+Aqua = "0.8"
