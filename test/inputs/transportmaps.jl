@@ -16,7 +16,7 @@
     var_names = [:x1, :x2]
 
     method = TransportMap(map, quadrature)
-    tm = fit_transport_map!(method, target, var_names)
+    tm = fit!(method, target, var_names)
 
     @test tm isa JointDistribution{TransportMapDistribution{PolynomialMap}, Symbol}
     @test tm.d.map === method.map
@@ -101,7 +101,7 @@ end
     # Create transport map from samples
     map = PolynomialMap(2, 1)
     method = TransportMap(map, GaussHermiteWeights(3, map); optimizer = Optim.LBFGS())
-    tm_samples = fit_transport_map!(method, X_df)
+    tm_samples = fit!(method, X_df)
 
     @test names(tm_samples) == [:x1, :x2]
     @test tm_samples isa JointDistribution{TransportMapDistribution{ComposedMap}, Symbol}
@@ -183,7 +183,7 @@ end
 
     map = PolynomialMap(2, 1)
 
-    tm = fit_transport_map!(TransportMap(map), target, names(prior), prior)
+    tm = fit!(TransportMap(map), target, names(prior), prior)
 
     @test tm.d.map.layers[end] isa MarginalMap
     @test minimum(tm) == [0.0, -2.0]
@@ -237,14 +237,14 @@ end
     marginals = [RandomVariable(Normal(2.0, 1.0), :x), RandomVariable(Uniform(-2.0, 3.0), :y)]
     target = MapTargetDensity(x -> -0.5 * sum(abs2, x), x -> -x)
     method = TransportMap(PolynomialMap(2, 1))
-    fitted = fit_transport_map!(method, target, [:x, :y], marginals)
+    fitted = fit!(method, target, [:x, :y], marginals)
 
     @test mean(fitted) ≈ [2.0, 0.5] atol = 1.0e-5
     @test minimum(fitted) == [-Inf, -2.0]
     @test maximum(fitted) == [Inf, 3.0]
 
     mixed_discrete = [marginals[1], RandomVariable(Bernoulli(0.3), :y)]
-    @test_throws ArgumentError fit_transport_map!(method, target, [:x, :y], mixed_discrete)
+    @test_throws ArgumentError fit!(method, target, [:x, :y], mixed_discrete)
 end
 
 @testitem "TransportMap with Uniform references" setup = [TestSetup] begin
@@ -258,13 +258,13 @@ end
     for reference in (Uniform(0, 1), Uniform(-1, 1))
         density_map = PolynomialMap(1, 5, reference)
         quadrature = GaussLegendreWeights(5, density_map)
-        from_density = fit_transport_map!(TransportMap(density_map, quadrature), target, [:x])
+        from_density = fit!(TransportMap(density_map, quadrature), target, [:x])
         sample_method = TransportMap(PolynomialMap(1, 2, reference))
         @test sample_method.quadrature isa SparseSmolyakWeights{GaussLegendreKnots}
         @test sample_method.optimizer isa Optim.LBFGS
         from_samples = @test_logs (
             :warn, "Sample fitting with a Uniform reference requires IPNewton(). Using it for this fit.",
-        ) fit_transport_map!(sample_method, samples)
+        ) fit!(sample_method, samples)
         @test sample_method.optimizer isa Optim.LBFGS
 
         for jd in (from_density, from_samples)
@@ -291,7 +291,7 @@ end
 
     map = PolynomialMap(1, 2, Uniform())
     sample_method = TransportMap(map; optimizer = Optim.IPNewton())
-    @test_nowarn fit_transport_map!(sample_method, samples)
+    @test_nowarn fit!(sample_method, samples)
 end
 
 @testitem "Affine transport support with negative cross terms" setup = [TestSetup] begin
@@ -324,6 +324,6 @@ end
 
     for x in (Float64[], [1.0, missing], ones(4))
         method = TransportMap(PolynomialMap(1, 1))
-        @test_throws ArgumentError fit_transport_map!(method, DataFrame(; x))
+        @test_throws ArgumentError fit!(method, DataFrame(; x))
     end
 end

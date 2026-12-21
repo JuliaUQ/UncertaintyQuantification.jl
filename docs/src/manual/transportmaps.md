@@ -91,10 +91,10 @@ Currently available schemes are:
 
 #### Usage
 
-Configure a [`TransportMap`](@ref) and pass it to [`fit_transport_map!`](@ref).
+Configure a [`TransportMap`](@ref) and pass it to [`fit!`](@ref).
 The fit updates the map in place and returns a [`JointDistribution`](@ref) backed
 by a `TransportMaps.TransportMapDistribution`. For density fitting, call
-`fit_transport_map!(method, target, names)` with these inputs.
+`fit!(method, target, names)` with these inputs.
 
 - `method` holds the map, quadrature, and optimizer settings. For example, use
   `TransportMap(map, quadrature)` with a [`TransportMaps.PolynomialMap`](https://juliauq.github.io/TransportMaps.jl/stable/api/maps#TransportMaps.PolynomialMap).
@@ -130,7 +130,7 @@ quad = GaussHermiteWeights(1, 2)
 
 # Construct the target density and fit the map
 target = MapTargetDensity(logtarget) # Requires a log-density function
-tm_opt = fit_transport_map!(TransportMap(pm, quad), target, [:x1, :x2])
+tm_opt = fit!(TransportMap(pm, quad), target, [:x1, :x2])
 ```
 
 Once the map is constructed, we can generate samples from the target distribution and evaluate its probability density function:
@@ -161,7 +161,7 @@ In this case, the construction of the transport map allows for density estimatio
 
 #### Usage
 
-To fit from samples, call `fit_transport_map!(method, samples)` with a configured
+To fit from samples, call `fit!(method, samples)` with a configured
 [`TransportMap`](@ref) and a DataFrame containing the target samples. The optimizer
 defaults to `LBFGS()`. Sample fitting with a Uniform reference uses `IPNewton()`
 and warns if it replaces the configured optimizer.
@@ -189,7 +189,7 @@ We define the transport map structure as a [`PolynomialMap`](https://juliauq.git
 
 ```@example transportmap_banana
 pm_samples = PolynomialMap(2, 2)
-tm = fit_transport_map!(TransportMap(pm_samples), target_samples)
+tm = fit!(TransportMap(pm_samples), target_samples)
 ```
 
 As in the density-based approach, the fitted map enables sampling and probability density evaluation through the mapping from the reference space.

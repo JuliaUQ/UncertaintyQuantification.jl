@@ -43,7 +43,7 @@ function bayesianupdating(
     end
 
     target = _transport_target(prior, likelihood, models, prior_map, method)
-    return fit_transport_map!(method, target, names(prior), prior_map)
+    return fit!(method, target, names(prior), prior_map)
 end
 
 function bayesianupdating(

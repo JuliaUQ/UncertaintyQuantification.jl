@@ -5,7 +5,7 @@
         gradient = AutoFiniteDiff(), islog = true, transform_marginals = true,
     )
 
-Configure a transport map for [`fit_transport_map!`](@ref) or [`bayesianupdating`](@ref).
+Configure a transport map for [`fit!`](@ref) or [`bayesianupdating`](@ref).
 The optional second positional argument supplies the quadrature. By default
 it uses `SparseSmolyakWeights(3, map)` for the map's reference. The `optimizer`
 and `optim_options` keywords configure the fit. Sample fitting with a Uniform
@@ -41,7 +41,7 @@ struct TransportMap <: AbstractBayesianMethod
 end
 
 """
-    fit_transport_map!(
+    fit!(
         method::TransportMap,
         target::MapTargetDensity,
         variable_names::Vector{Symbol},
@@ -61,7 +61,7 @@ distribution in physical coordinates.
 # Returns
 A [`JointDistribution`](@ref) in physical coordinates that shares the fitted map.
 """
-function fit_transport_map!(
+function fit!(
         method::TransportMap,
         target::MapTargetDensity,
         variable_names::Vector{Symbol},
@@ -74,11 +74,11 @@ function fit_transport_map!(
         throw(ArgumentError("Density transformations require continuous marginals."))
     end
     marginal_map = MarginalMap(ContinuousUnivariateDistribution[rv.dist for rv in marginals])
-    return fit_transport_map!(method, target, variable_names, marginal_map)
+    return fit!(method, target, variable_names, marginal_map)
 end
 
 """
-    fit_transport_map!(
+    fit!(
         method::TransportMap,
         target::MapTargetDensity,
         variable_names::Vector{Symbol},
@@ -98,7 +98,7 @@ compose it with the fitted map to reach physical coordinates.
 # Returns
 A [`JointDistribution`](@ref) in physical coordinates that shares the fitted map.
 """
-function fit_transport_map!(
+function fit!(
         method::TransportMap,
         target::MapTargetDensity,
         variable_names::Vector{Symbol},
@@ -132,7 +132,7 @@ function _transport_optimizer_options(method::TransportMap; from_samples::Bool =
 end
 
 """
-    fit_transport_map!(method::TransportMap, samples::DataFrame)
+    fit!(method::TransportMap, samples::DataFrame)
 
 Fit the map in place to samples after standardizing them with a linear map.
 For a Uniform reference, the fit uses `IPNewton()` and warns if it replaces the
@@ -145,7 +145,7 @@ configured optimizer.
 # Returns
 A [`JointDistribution`](@ref) that shares the fitted map and uses the DataFrame column names.
 """
-function fit_transport_map!(method::TransportMap, samples::DataFrame)
+function fit!(method::TransportMap, samples::DataFrame)
     map = method.map
     target_samples = Matrix{Float64}(samples)
     linear_map = LinearMap(target_samples)

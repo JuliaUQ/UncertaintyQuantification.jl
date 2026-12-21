@@ -43,6 +43,7 @@ import Distributions:
     cdf, quantile, pdf, logpdf, minimum, maximum, insupport, mean, var, std,
     median, kldivergence, mode, shape
 import Statistics: mean, var, std
+import StatsBase: fit!
 import TransportMaps
 import TransportMaps:
     AbstractQuadratureWeights, AbstractTriangularMap, ComposedMap, LinearMap, MapTargetDensity,
@@ -218,7 +219,7 @@ export doe_samples
 export double_samples
 export evaluate
 export evaluate!
-export fit_transport_map!
+export fit!
 export gradient
 export gradient_in_standard_normal_space
 export isdistributionfree

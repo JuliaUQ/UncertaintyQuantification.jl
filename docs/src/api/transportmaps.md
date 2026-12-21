@@ -17,7 +17,9 @@ Pages = ["transportmaps.md"]
 
 ```@docs
 TransportMap
-fit_transport_map!
+fit!(::TransportMap, ::MapTargetDensity, ::Vector{Symbol}, ::Vector{<:RandomVariable{<:UnivariateDistribution}})
+fit!(::TransportMap, ::MapTargetDensity, ::Vector{Symbol}, ::Union{Nothing, MarginalMap} = nothing)
+fit!(::TransportMap, ::DataFrame)
 to_physical_space!(::JointDistribution{<:TransportMaps.TransportMapDistribution, Symbol}, ::DataFrame)
 to_standard_normal_space!(::JointDistribution{<:TransportMaps.TransportMapDistribution, Symbol}, ::DataFrame)
 variancediagnostic
