@@ -56,6 +56,7 @@ makedocs(;
             "Inputs" => "api/inputs.md",
             "Models" => "api/models.md",
             "Reliability" => "api/reliability.md",
+            "Sensitivity Analysis" => "api/sensitivity.md",
             "Basis Functions" => "api/basisfunctions.md",
             "ResponseSurface" => "api/responsesurface.md",
             "PolyharmonicSpline" => "api/polyharmonicspline.md",
