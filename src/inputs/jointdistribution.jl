@@ -165,6 +165,10 @@ end
 function _transport_to_physical(map, Z)
     reference = TransportMaps._reference_marginal(map)
     U = _from_standard_normal(reference, Z)
+    return _reference_to_physical(map, U)
+end
+
+function _reference_to_physical(map, U)
     if TransportMaps.forwarddirection(map) == :target
         return TransportMaps.evaluate(map, U)
     else
@@ -250,22 +254,63 @@ minimum(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = minimum(j
 
 maximum(jd::JointDistribution{<:MultivariateDistribution, <:Symbol}) = maximum(jd.d)
 
-# A terminal marginal map provides bounds in physical space.
-function _transport_bounds(bound, map, default)
-    if map isa ComposedMap && TransportMaps.forwarddirection(map) === :target
-        layer = last(map.layers)
-        if layer isa MarginalMap
-            return bound.(layer.marginals)
+function _transport_bounds(bound, map::TransportMaps.AbstractTransportMap)
+    layers = map isa ComposedMap ? map.layers : (map,)
+    terminal = last(layers)
+    if terminal isa MarginalMap && TransportMaps.forwarddirection(map) == :target
+        return bound.(terminal.marginals)
+    end
+
+    reference = TransportMaps._reference_marginal(map)
+    d = numberdimensions(map)
+    endpoint = bound(reference)
+    if isinf(endpoint)
+        return fill(endpoint, d)
+    elseif d == 1
+        return vec(_reference_to_physical(map, fill(endpoint, 1, 1)))
+    end
+
+    # Triangular maps are monotone only in each component's own coordinate.
+    affine = all(layers) do layer
+        if layer isa TransportMaps.PolynomialMap
+            return all(component -> TransportMaps.degree(component) <= 1, layer.components)
+        end
+        return layer isa TransportMaps.AbstractLinearMap
+    end
+    if !affine
+        throw(
+            ArgumentError(
+                "Support bounds require an affine map for multidimensional bounded references."
+            )
+        )
+    end
+
+    # Start at the lower corner and move one coordinate at a time to its upper bound.
+    lo, hi = extrema(reference)
+    points = fill(lo, d + 1, d)
+    for i in 1:d
+        points[i + 1, i] = hi
+    end
+    physical = _reference_to_physical(map, points)
+
+    # Each edge contributes independently to the requested affine extremum.
+    origin = physical[1, :]
+    result = copy(origin)
+    for point in eachrow(@view physical[2:end, :])
+        if bound === minimum
+            result .+= min.(point .- origin, 0)
+        else
+            result .+= max.(point .- origin, 0)
         end
     end
-    return fill(default, numberdimensions(map))
+    return result
 end
 
 minimum(jd::JointDistribution{<:TransportMapDistribution, Symbol}) =
-    _transport_bounds(minimum, jd.d.map, -Inf)
+    _transport_bounds(minimum, jd.d.map)
 
 maximum(jd::JointDistribution{<:TransportMapDistribution, Symbol}) =
-    _transport_bounds(maximum, jd.d.map, Inf)
+    _transport_bounds(maximum, jd.d.map)
 
 function insupport(
         jd::JointDistribution{<:MultivariateDistribution, <:Symbol},

@@ -37,6 +37,20 @@
     @test insupport(x, 0) == insupport(x.dist, 0)
     @test insupport(x, 1) == insupport(x.dist, 1)
 end
+@testitem "Discrete marginal transform" begin
+    using DataFrames
+
+    coin = RandomVariable(Bernoulli(0.25), :x)
+    physical = DataFrame(x = [0, 1])
+    to_standard_normal_space!(coin, physical)
+    @test physical.x[1] ≈ quantile(Normal(), 0.75)
+    @test physical.x[2] == Inf
+
+    standard = DataFrame(x = [0.0, 1.0])
+    to_physical_space!(coin, standard)
+    @test standard.x == [0, 1]
+end
+
 @testitem "RandomVariable: SNS Mappings" begin
     rvs = [
         RandomVariable(Normal(), :x),

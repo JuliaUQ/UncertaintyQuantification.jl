@@ -274,6 +274,12 @@ end
             physical = forwarddirection(map) === :target ?
                 TransportMaps.evaluate(map, native) : TransportMaps.inverse(map, native)
 
+            endpoints = reshape([minimum(reference), maximum(reference)], 2, 1)
+            limits = jd === from_density ?
+                TransportMaps.evaluate(map, endpoints) : TransportMaps.inverse(map, endpoints)
+            @test minimum(jd) ≈ limits[1, :]
+            @test maximum(jd) ≈ limits[2, :]
+
             to_physical_space!(jd, df)
             @test df.x ≈ vec(physical)
             to_standard_normal_space!(jd, df)
@@ -286,4 +292,38 @@ end
     map = PolynomialMap(1, 2, Uniform())
     sample_method = TransportMap(map; optimizer = Optim.IPNewton())
     @test_nowarn fit_transport_map!(sample_method, samples)
+end
+
+@testitem "Affine transport support with negative cross terms" setup = [TestSetup] begin
+    using TransportMaps
+
+    map = PolynomialMap(2, 1, Uniform())
+    map.components[2].coefficients .= -1.0
+    jd = JointDistribution(TransportMapDistribution(map), [:x, :y])
+    corners = [0.0 0.0; 0.0 1.0; 1.0 0.0; 1.0 1.0]
+    physical = TransportMaps.evaluate(map, corners)
+    @test minimum(jd) ≈ vec(minimum(physical; dims = 1))
+    @test maximum(jd) ≈ vec(maximum(physical; dims = 1))
+end
+
+@testitem "TransportMap sampling and support" setup = [TestSetup] begin
+    using TransportMaps
+
+    map = PolynomialMap(1, 1, Uniform())
+    jd = JointDistribution(TransportMapDistribution(map), [:x])
+    draw = sample(jd)
+    @test propertynames(draw) == [:x]
+    @test nrow(draw) == 1
+    @test insupport(jd, draw.x)
+    @test !insupport(jd, minimum(jd) .- 1)
+    @test !insupport(jd, maximum(jd) .+ 1)
+end
+
+@testitem "TransportMap invalid samples" setup = [TestSetup] begin
+    using TransportMaps
+
+    for x in (Float64[], [1.0, missing], ones(4))
+        method = TransportMap(PolynomialMap(1, 1))
+        @test_throws ArgumentError fit_transport_map!(method, DataFrame(; x))
+    end
 end
